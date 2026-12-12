@@ -4,24 +4,35 @@ import { initRegisterViewerController, verifyRegisterController, initRegisterCre
 import { uploadImage, handleUploadError } from '../../../../middleware/multer.middleware.js';
 import { loginValidator } from '../../validators/login.validator.js';
 import { loginController } from '../../controllers/login.js';
-import { refreshTokenController } from '../../controllers/refreshToken.controller.js';
+import { authGuard, authLimit } from '../../../../middleware/auth.middleware.js';
+import { verifyJwt } from '../../../../middleware/verifyJwt.middleware.js';
+import { refreshTokenController, logoutController, logoutAllController } from '../../controllers/refreshToken.controller.js';
 
 
 const router = express.Router();
 
 
+router.use(authGuard);
+router.use('/register', authLimit('register', 30, 600));
+
 // register for viewer
 router.post('/register/viewer-init', initRegisterValidator, initRegisterViewerController);
 
 // register for creator
-router.post('/register/creator-init', uploadImage.array("verificationPhotos", 2), handleUploadError, initRegisterCreatorValidation, initRegisterCreatorController);
+router.post('/register/creator-init', authLimit('upload', 6, 600), uploadImage.array("verificationPhotos", 2), handleUploadError, initRegisterCreatorValidation, initRegisterCreatorController);
 
 // verify register
 router.post('/register/verify', verifyRegisterViewerValidator, verifyRegisterController);
 
 
-router.post('/login', loginValidator, loginController);
-router.get('/refresh/token', refreshTokenController);
+router.post('/login', authLimit('login', 40, 900), loginValidator, authLimit('email', 10, 900, true), loginController);
+router.route('/refresh/token')
+    .head((_req, res) => res.sendStatus(405))
+    .get(authLimit('refresh', 60, 60), refreshTokenController)
+    .post(authLimit('refresh', 60, 60), refreshTokenController);
+
+router.post('/logout', authLimit('logout', 30, 60), logoutController);
+router.post('/logout-all', authLimit('logout', 30, 60), verifyJwt, logoutAllController);
 
 
 

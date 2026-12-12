@@ -2,15 +2,14 @@ import { body } from "express-validator";
 
 export const loginValidator = [
     body("email")
+        .isString().bail()
         .trim()
         .notEmpty()
         .withMessage("Email is required")
         .isEmail()
         .withMessage("Invalid email address")
-        .isString()
-        .withMessage('email must be a String')
         .normalizeEmail()
-        .isLength({ max: 255 })
+        .isLength({ max: 254 })
         .withMessage("Email is too long"),
     body("password")
         .notEmpty()
@@ -18,5 +17,8 @@ export const loginValidator = [
         .isString()
         .withMessage('password must be a String')
         .isLength({ max: 64 })
+        .withMessage("Password is too long")
+        .bail()
+        .isByteLength({ max: 72 })
         .withMessage("Password is too long"),
 ]

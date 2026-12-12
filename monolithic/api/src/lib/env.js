@@ -21,6 +21,11 @@ for (const env of requiredEnvs) {
 }
 
 
+if (process.env.ACCESS_TOKEN_SECRET === process.env.REFRESH_TOKEN_SECRET ||
+    [process.env.ACCESS_TOKEN_SECRET, process.env.REFRESH_TOKEN_SECRET].some(secret => Buffer.byteLength(secret) < 32)) {
+    throw new Error('Use separate token secrets of at least 32 bytes each');
+}
+
 export const envs = {
     PORT: process.env.PORT,
     NODE_ENV: process.env.NODE_ENV,

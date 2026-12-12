@@ -30,6 +30,9 @@ export const uploadImage = multer({
     limits: {
         fileSize: MAX_PIC_SIZE,
         files: 2,
+        fields: 12,
+        fieldSize: 4096,
+        parts: 16,
     },
     fileFilter: function (req, file, cb) {
         const ext = path.extname(file.originalname).toLocaleLowerCase();

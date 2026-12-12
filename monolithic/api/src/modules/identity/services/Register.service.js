@@ -15,94 +15,104 @@ import { creatorVerificationQueue } from "../../../utils/queues/queues.js";
 const generateUsername = (fullName) => {
     const cleanName = fullName.toLowerCase().trim().replace(/\s+/g, "").replace(/[^a-z0-9]/g, "");
     const randomPart = crypto.randomBytes(6).toString("hex");
-    return `${cleanName}${randomPart}`;
+    return `${cleanName.slice(0, 18)}${randomPart}`;
 };
 
-export const initRegisterViewer = async (req) => {
+const otpHash = (userId, otp) => crypto.createHmac('sha256', envs.REFRESH_TOKEN_SECRET)
+    .update(`registration:${userId}:${otp}`).digest('hex');
 
+const consumeOtp = `
+    local value = redis.call('GET', KEYS[1])
+    if not value then return 0 end
+    if value == ARGV[1] then
+        redis.call('DEL', KEYS[1], KEYS[2])
+        return 1
+    end
+    local attempts = redis.call('INCR', KEYS[2])
+    if attempts == 1 then redis.call('EXPIRE', KEYS[2], 600) end
+    if attempts >= 5 then redis.call('DEL', KEYS[1], KEYS[2]) end
+    return 0
+`;
+
+const startRegistration = async (req, role) => {
     const redis = getRedis();
+    const { fullName, email, phoneno, password, age, verificationType, verificationValue, address } = req.body;
 
-    const { fullName, email, phoneno, password, age } = req.body;
+    if (await User.exists({ email })) return;
 
-    const existingUser = await User.findOne({ email });
-    if (existingUser) {
-
-        if (existingUser.status === 'active') {
-            throw new AppError('user with this email already exist', 409);
-        }
-
-
-        if (existingUser.status === 'pending') {
-            throw new AppError('Registration Already initiated', 400)
-        }
-
-    }
-
-    const REGISTRATION_EXPIRY_MS = 10 * 60 * 1000;
-    const getRegistrationExpiry = () => new Date(Date.now() + REGISTRATION_EXPIRY_MS);
-    const otp = generateSixDigitCode();
-
+    const location = await getLocationFromIP(req.ip);
     const newUser = new User({
         fullname: fullName,
-        email: email,
-        password: password,
-        age,
+        username: generateUsername(fullName),
+        email,
         phoneNo: phoneno,
-        role: "viewer"
+        password,
+        age,
+        role,
+        country: location?.country || null,
+        state: location?.state || 'Unknown',
+        registrationExpiresAt: new Date(Date.now() + 600000)
     });
 
-    // fetch country and state by ip
-    const { country, state } = await getLocationFromIP(req.ip)
+    if (role === 'creator') {
+        const files = await uploadOnDevload(req.files);
+        newUser.verificationPhotos = files.map(file => ({
+            fileId: file.fileid,
+            publicUrl: file.publicurl
+        }));
+        newUser.verificationType = verificationType;
+        newUser.verificationValue = verificationValue;
+        newUser.address = address;
+    }
 
-    const redisKey = redisCachingKey.UserOtp(newUser.email);
-    redis.hset(redisKey, {
-        email: newUser.email,
-        otp: otp
-    });
-    redis.expire(redisKey, 600);
+    try {
+        await newUser.save();
+    } catch (error) {
+        if (error.code === 11000 && error.keyPattern?.email) return;
+        throw error;
+    }
 
-    await transporter.sendMail({
-        from: `"VaaniTube" <${envs.EMAIL_USER}>`,
-        to: newUser.email,
-        subject: 'Your Registration Otp',
-        text: `Your Registration otp is ${otp}`
-    });
+    const otp = generateSixDigitCode();
+    const key = redisCachingKey.UserOtp(newUser._id);
+    try {
+        await redis.set(key, otpHash(newUser._id, otp), 'EX', 600);
+        await transporter.sendMail({
+            from: `"VaaniTube" <${envs.EMAIL_USER}>`,
+            to: newUser.email,
+            subject: 'Your Registration Otp',
+            text: `Your Registration otp is ${otp}. It expires in 10 minutes.`
+        });
+    } catch (error) {
+        await User.deleteOne({ _id: newUser._id, status: 'pending' });
+        throw error;
+    }
+};
 
-    newUser.registrationExpiresAt = getRegistrationExpiry();
-    newUser.username = generateUsername(newUser.fullname);
-    newUser.country = country;
-    newUser.state = state
-    await newUser.save({ validateBeforeSave: false });
+export const initRegisterViewer = (req) => startRegistration(req, 'viewer');
 
-    return;
-}
+export const initRegisterCreatorService = async (req) => {
+    if (!req.files || req.files.length < 1 || req.files.length > 2) {
+        throw new AppError("Upload 1 or 2 verification photos", 400);
+    }
+
+    return startRegistration(req, 'creator');
+};
 
 export const verifyRegisterService = async (req) => {
     const redis = getRedis();
-
     const { otp, email } = req.body;
+    const pending = {
+        email,
+        role: { $in: ['viewer', 'creator'] },
+        status: 'pending',
+        registrationExpiresAt: { $gt: new Date() }
+    };
+    const user = await User.findOne(pending);
+    if (!user) throw new AppError("Invalid or Expired Otp", 400);
 
-    const redisKey = redisCachingKey.UserOtp(email);
-    const cachedOtp = await redis.hgetall(redisKey);
-
-    const user = await User.findOne({ email });
-    console.log(user)
-    if (!user) {
-        throw new AppError('Registration expired or Registration not initiated. Please register again', 400);
-    }
-
-    if (user.status !== 'pending') {
-        throw new AppError('Registration cannot be verified for this account', 403);
-    }
-
-    if (user.registrationExpiresAt && user.registrationExpiresAt <= new Date()) {
-        await User.deleteOne({ _id: user._id, status: "pending" });
-        throw new AppError('Registration expired. Please register again', 400);
-    }
-
-    if (cachedOtp.otp !== otp) {
-        throw new AppError("Invalid or Expired Otp", 400);
-    }
+    const redisKey = redisCachingKey.UserOtp(user._id);
+    const verified = await redis.eval(consumeOtp, 2, redisKey, `${redisKey}:attempts`, otpHash(user._id, otp));
+    if (!verified) throw new AppError("Invalid or Expired Otp", 400);
 
     const updateUserData = user.role === 'viewer' ? {
         $set: { status: "active" },
@@ -113,10 +123,12 @@ export const verifyRegisterService = async (req) => {
     }
 
     const userData = await User.findOneAndUpdate(
-        { _id: user._id, status: "pending" },
+        { ...pending, _id: user._id, role: user.role, registrationExpiresAt: { $gt: new Date() } },
         updateUserData,
         { returnDocument: "after" }
     );
+
+    if (!userData) throw new AppError("Invalid or Expired Otp", 400);
 
     if (userData.role === 'creator') {
         await creatorVerificationQueue.add('creatorVerification', {
@@ -132,77 +144,5 @@ export const verifyRegisterService = async (req) => {
         })
     }
 
-    await redis.del(redisKey);
-
     return userData.role
-}
-
-export const initRegisterCreatorService = async (req) => {
-
-    if (!req.files || req.files.length < 1 || req.files.length > 2) {
-        throw new AppError("Upload 1 or 2 verification photos", 400);
-    }
-
-    const redis = getRedis();
-
-    const { fullName, email, phoneno, password, age, verificationType, verificationValue, address } = req.body;
-
-    const existingUser = await User.findOne({ email });
-    if (existingUser) {
-
-        if (existingUser.status === 'pending') {
-            throw new AppError('Registration Already initiated', 400)
-        }
-
-        throw new AppError('User Already exists With this email', 409)
-    }
-
-    const uploadFileResult = await uploadOnDevload(req.files);
-    const verificationPhotos = uploadFileResult.map(file => ({
-        fileId: file.fileid,
-        publicUrl: file.publicurl
-    }));
-
-    const REGISTRATION_EXPIRY_MS = 10 * 60 * 1000;
-    const getRegistrationExpiry = () => new Date(Date.now() + REGISTRATION_EXPIRY_MS);
-    const otp = generateSixDigitCode();
-
-    const newUser = new User({
-        fullname: fullName,
-        email: email,
-        username: generateUsername(fullName),
-        password: password,
-        age,
-        phoneNo: phoneno,
-        role: "creator",
-        verificationPhotos,
-        verificationType,
-        verificationValue,
-        address
-    });
-
-    // fetch country and state by ip
-    const { country, state } = await getLocationFromIP(req.ip)
-
-    await transporter.sendMail({
-        from: `"VaaniTube" <${envs.EMAIL_USER}>`,
-        to: newUser.email,
-        subject: 'Your Registration Otp',
-        text: `Your Registration otp is ${otp}`
-    });
-
-    const redisKey = redisCachingKey.UserOtp(newUser.email);
-    redis.hset(redisKey, {
-        email: newUser.email,
-        otp: otp
-    });
-    redis.expire(redisKey, 600);
-
-
-    newUser.registrationExpiresAt = getRegistrationExpiry();
-    newUser.country = country;
-    newUser.state = state
-    await newUser.save({ validateBeforeSave: false });
-
-    return;
 }

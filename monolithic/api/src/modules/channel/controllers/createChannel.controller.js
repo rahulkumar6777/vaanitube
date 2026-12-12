@@ -58,6 +58,7 @@ export const verifyChannelPaymentController = async (req, res) => {
         })
 
     } catch (error) {
+        console.log(error)
         returnError(res, error)
     }
 }

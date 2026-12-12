@@ -14,7 +14,6 @@ const generateChannelUsername = (name) => {
     return `${cleanName}${randomPart}`;
 };
 
-
 const planAmountInPaise = (price, months) => {
     const amount = Number(price || 0) * months * 100;
     return Math.round(amount);
@@ -35,7 +34,6 @@ const verifyRazorpaySignature = ({ orderId, paymentId, signature }) => {
         Buffer.from(signature)
     );
 };
-
 
 const planEndDate = (months) => {
     const endDate = new Date();
@@ -157,14 +155,8 @@ export const verifyChannelPaymentService = async (req) => {
     await ChannelSetting.findOneAndUpdate(
         { channelId: channel._id },
         { $setOnInsert: { channelId: channel._id } },
-        { new: true, upsert: true }
+        { returnDocument: 'after', upsert: true }
     );
-
-    await ChannelSetting.create({
-        allowSubscriptions: true,
-        channelId: channel._id,
-        showSubscriberCount: true
-    });
 
     await PendingOrder.findByIdAndDelete(pendingOrder._id);
     return channel._id;

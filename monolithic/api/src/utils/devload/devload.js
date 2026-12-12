@@ -18,7 +18,6 @@ export const uploadOnDevload = async (files) => {
 
         return uplaodResult;
     } catch (error) {
-        console.log(error)
         throw new AppError('upload Filed! Please Try Again Later', 500)
     }
 

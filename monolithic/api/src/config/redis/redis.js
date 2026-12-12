@@ -8,17 +8,23 @@ export const connectRedis = async () => {
     if (envs.NODE_ENV === 'production') {
         redis = new Redis(`${envs.REDIS_URL}`, {
             enableReadyCheck: true,
+            maxRetriesPerRequest: 1,
+            connectTimeout: 5000,
+            commandTimeout: 5000,
             lazyConnect: true
         });
 
-        await redis.set('foo', 'bar');
+        await redis.connect();
         console.log("Redis Connected")
         return redis;
     } else {
         redis = new Redis({
-            host: `${envs.NODE_ENV === 'production' ? `${envs.REDIS_HOST}` : 'localhost'}`,
-            port: `${envs.NODE_ENV === 'production' ? `${envs.REDIS_PORT}` : '6379'}`,
+            host: envs.REDIS_HOST,
+            port: Number(envs.REDIS_PORT),
             enableReadyCheck: true,
+            maxRetriesPerRequest: 1,
+            connectTimeout: 5000,
+            commandTimeout: 5000,
             lazyConnect: true
         });
 

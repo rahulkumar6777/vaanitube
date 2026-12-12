@@ -1,4 +1,4 @@
-import { uptime } from "process";
+import { User } from "./modules/identity/models/user.model.js";
 import { connectToMongoDB, disconnectFromMongoDB } from "./config/dataBases/mongoDb.js";
 import { connectRedis } from "./config/redis/redis.js";
 import app from "./index.js";
@@ -27,8 +27,10 @@ app.use('/api', router)
 // });
 
 
-app.listen(envs.PORT, async () => {
-    await connectToMongoDB();
-    await connectRedis();
+await connectToMongoDB();
+await User.init();
+await connectRedis();
+
+app.listen(envs.PORT, () => {
     console.log(`Server is running on port ${envs.PORT} in ${envs.NODE_ENV} mode`);
 });

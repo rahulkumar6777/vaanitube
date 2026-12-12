@@ -2,10 +2,10 @@ import axios from 'axios';
 
 export async function getLocationFromIP(ip) {
     try {
-        const localIPs = ['127.0.0.1', '::1', 'localhost'];
+        const localIPs = ['127.0.0.1', '::1', 'localhost', '::ffff:127.0.0.1'];
         if (localIPs.includes(ip)) {
             return {
-                country: 'India',
+                country: 'IN',
                 city: 'Islampur',
                 state: 'Bihar'
             };
@@ -13,7 +13,7 @@ export async function getLocationFromIP(ip) {
 
         const token = process.env.IPINFO_TOKEN;
         const url = `https://ipinfo.io/${ip}?token=${token}`;
-        const response = await axios.get(url);
+        const response = await axios.get(url, { timeout: 3000 });
 
         const { country, city, region } = response.data;
         return {

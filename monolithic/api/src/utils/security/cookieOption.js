@@ -12,12 +12,12 @@ export const getAccessTokenOptions = () => ({
   expires: new Date(Date.now() + 2 * 60 * 60 * 1000)
 });
 
-export const getRefreshTokenOptions = () => ({
+export const getRefreshTokenOptions = (expiresAt) => ({
   ...baseOptions,
   secure: envs.NODE_ENV === "production",
   sameSite: envs.NODE_ENV === "production" ? "Strict" : "Lax",
   // domain: envs.NODE_ENV === "production" ? "vaanitube-dashboard.deployhub.online" : undefined,
-  expires: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
+  expires: new Date(expiresAt * 1000)
 });
 
 export const getGithubOAuthStateCookieOptions = () => ({

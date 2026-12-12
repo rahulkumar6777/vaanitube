@@ -1,154 +1,50 @@
-import jwt from 'jsonwebtoken';
-import crypto from 'crypto';
-import { SESSION_TTL_SECONDS, MAX_SESSIONS_PER_USER, createSessionKey, deleteAllSessions, enforceSessionLimit, generateAccessToken, generateRefreshToken, generateHashRefreshToken as hashRefreshToken, } from '../../../utils/security/generateToken.js';
+import { hashToken, issueTokens, verifyToken } from '../../../utils/security/generateToken.js';
 import { AppError } from '../../../utils/errors/AppError.js';
 import { getRedis } from '../../../config/redis/redis.js';
-import { envs } from '../../../lib/env.js';
 import { redisCachingKey } from '../../../utils/cache/rediskeys.js';
+import { User } from '../models/user.model.js';
 
-const REFRESH_ROTATION_GRACE_SECONDS = 10;
-const REFRESH_LOCK_SECONDS = 5;
+// Concurrent requests never receive another request's replacement token.
+const rotateSession = `
+    local data = redis.call('HGET', KEYS[1], ARGV[1])
+    if not data then return 401 end
+    local session = cjson.decode(data)
+    local now = tonumber(ARGV[4])
+    if session.expiresAt <= now then
+        redis.call('HDEL', KEYS[1], ARGV[1])
+        return 401
+    end
+    if session.hashedToken ~= ARGV[2] then
+        if session.previousHash == ARGV[2] and now - session.rotatedAt < 5 then
+            return 409
+        end
+        redis.call('HDEL', KEYS[1], ARGV[1])
+        return 401
+    end
+    session.previousHash = session.hashedToken
+    session.hashedToken = ARGV[3]
+    session.rotatedAt = now
+    redis.call('HSET', KEYS[1], ARGV[1], cjson.encode(session))
+    return 200
+`;
 
-const readRotationResult = async ({ redis, userId, tokenId, incomingHash, userAgent }) => {
-    const rotationData = await redis.get(redisCachingKey.RefreshRotation(userId, tokenId));
-    if (!rotationData) {
-        return null;
-    }
-
-    const rotation = JSON.parse(rotationData);
-    if (rotation.oldHash !== incomingHash) {
-        await deleteAllSessions(redis, userId);
-        throw new AppError('Token reuse detected. All sessions revoked.', 403);
-    }
-
-    if (rotation.userAgent && userAgent && rotation.userAgent !== userAgent) {
-        await deleteAllSessions(redis, userId);
-        throw new AppError('Token reuse detected. All sessions revoked.', 403);
-    }
-
-    return {
-        AccessToken: rotation.AccessToken,
-        RefreshToken: rotation.RefreshToken,
-        tokenId: rotation.tokenId,
-    };
-};
-
-const waitForRotationResult = async ({ redis, userId, tokenId, incomingHash, userAgent }) => {
-    for (let attempt = 0; attempt < 10; attempt += 1) {
-        const result = await readRotationResult({ redis, userId, tokenId, incomingHash, userAgent });
-        if (result) {
-            return result;
-        }
-        await new Promise((resolve) => setTimeout(resolve, 100));
-    }
-
-    return null;
-};
-
-export const refreshTokenService = async ({ refreshToken, ip, userAgent }) => {
-
+export const refreshTokenService = async (refreshToken) => {
+    const { _id, sid, exp } = verifyToken(refreshToken, 'refresh');
+    const user = await User.findActiveAccount(_id);
     const redis = getRedis();
+    const key = redisCachingKey.Sessions(_id);
 
-    // here if refreshtoken not found
-    if (!refreshToken) {
-        throw new AppError("no refreshToken Found", 401);
-    };
-
-
-    // here i decode token
-    let payload;
-    try {
-        payload = await jwt.verify(refreshToken, envs.REFRESH_TOKEN_SECRET);
-    } catch (_error) {
-        throw new AppError("invalid refreshToken", 401);
-    };
-
-
-    const userId = payload._id;
-    const tokenId = payload.jti;
-
-    if (!userId || !tokenId) {
-        throw new AppError('invalid token payload', 401);
+    if (!user) {
+        await redis.del(key);
+        throw new AppError('Invalid session', 401);
     }
 
-    const sessionKey = createSessionKey(userId, tokenId);
-    const incommingHash = hashRefreshToken(refreshToken);
-    const sessionData = await redis.get(sessionKey);
-    if (!sessionData) {
-        const rotationResult = await readRotationResult({ redis, userId, tokenId, incomingHash: incommingHash, userAgent });
-        if (rotationResult) {
-            return rotationResult;
-        }
+    const tokens = issueTokens(_id, user.role, sid, exp);
+    const status = await redis.eval(rotateSession, 1, key, sid,
+        hashToken(refreshToken), hashToken(tokens.RefreshToken), Math.floor(Date.now() / 1000));
 
-        throw new AppError('Invalid Sessions', 401);
-    }
+    if (status === 409) throw new AppError('Session already refreshed', 409);
+    if (status !== 200) throw new AppError('Invalid session', 401);
 
-    const lockKey = redisCachingKey.RefreshLock(userId, tokenId);
-    const lockAcquired = await redis.set(lockKey, '1', 'EX', REFRESH_LOCK_SECONDS, 'NX');
-    if (!lockAcquired) {
-        const rotationResult = await waitForRotationResult({ redis, userId, tokenId, incomingHash: incommingHash, userAgent });
-        if (rotationResult) {
-            return rotationResult;
-        }
-
-        throw new AppError('Refresh token rotation in progress. Please retry.', 409);
-    }
-
-    const session = JSON.parse(sessionData);
-    const role = payload.role || session.role;
-
-    if (!role) {
-        await redis.del(lockKey);
-        throw new AppError('invalid token payload', 401);
-    }
-
-    if (incommingHash !== session.hashedToken) {
-        await deleteAllSessions(redis, userId);
-        throw new AppError('Token reuse detected. All sessions revoked.', 403);
-    };
-
-    await enforceSessionLimit(redis, userId);
-    const sessionStillActive = await redis.exists(sessionKey);
-    if (!sessionStillActive) {
-        await redis.del(lockKey);
-        throw new AppError('Session limit exceeded. Oldest session revoked.', 401);
-    }
-
-    const newTokenId = crypto.randomUUID();
-    const newSessionKey = createSessionKey(userId, newTokenId);
-    const newRefreshToken = generateRefreshToken(userId, role, newTokenId);
-    const newSession = {
-        ...session,
-        hashedToken: hashRefreshToken(newRefreshToken),
-        role,
-        ip: ip || session.ip || '',
-        userAgent: userAgent || session.userAgent || '',
-        createdAt: session.createdAt || Date.now(),
-        rotatedAt: Date.now(),
-    };
-
-    const AccessToken = generateAccessToken(userId, role, newTokenId);
-    const rotationResult = {
-        oldHash: incommingHash,
-        userAgent: userAgent || session.userAgent || '',
-        AccessToken,
-        RefreshToken: newRefreshToken,
-        tokenId: newTokenId,
-    };
-
-    await redis
-        .multi()
-        .set(newSessionKey, JSON.stringify(newSession), 'EX', SESSION_TTL_SECONDS)
-        .set(redisCachingKey.RefreshRotation(userId, tokenId), JSON.stringify(rotationResult), 'EX', REFRESH_ROTATION_GRACE_SECONDS)
-        .del(sessionKey)
-        .del(lockKey)
-        .exec();
-
-    await enforceSessionLimit(redis, userId, MAX_SESSIONS_PER_USER, [newSessionKey]);
-
-    return {
-        AccessToken,
-        RefreshToken: newRefreshToken,
-        tokenId: newTokenId
-    };
+    return tokens;
 };

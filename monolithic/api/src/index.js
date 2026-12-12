@@ -6,12 +6,12 @@ const app = express();
 
 
 // Enable trust proxy
-app.set('trust proxy', true);
+app.set('trust proxy', process.env.TRUSTED_PROXIES?.split(',').map(ip => ip.trim()) || false);
 
 
 // middleware to parse JSON request bodies
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+app.use(express.json({ limit: '32kb' }));
+app.use(express.urlencoded({ extended: false, limit: '32kb', parameterLimit: 40 }));
 
 
 // cors
@@ -30,7 +30,10 @@ import helmet from "helmet";
 import hpp from "hpp";
 app.use(helmet());
 app.use(hpp());
+app.use((error, _req, res, _next) => {
+    const status = error.status === 413 ? 413 : 400;
+    return res.status(status).json({ message: 'Invalid request body' });
+});
 
 
 export default app;
-

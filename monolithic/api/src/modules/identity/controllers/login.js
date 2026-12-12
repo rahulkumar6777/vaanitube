@@ -2,7 +2,7 @@ import { validationResult } from "express-validator";
 import { returnError } from "../../../utils/errors/errorHandler.js";
 import { loginService } from "../services/login.service.js";
 import { generateToken } from "../../../utils/security/generateToken.js";
-import { getAccessTokenOptions, getRefreshTokenOptions } from "../../../utils/security/cookieOption.js";
+import { getRefreshTokenOptions } from "../../../utils/security/cookieOption.js";
 
 
 export const loginController = async (req, res) => {
@@ -18,10 +18,10 @@ export const loginController = async (req, res) => {
 
         const user = await loginService(req);
 
-        const { AccessToken, RefreshToken } = await generateToken(user._id, user.role, req);
+        const { AccessToken, RefreshToken, expiresAt } = await generateToken(user._id, user.role);
 
         return res
-            .cookie('RefreshToken', RefreshToken, getRefreshTokenOptions())
+            .cookie('RefreshToken', RefreshToken, getRefreshTokenOptions(expiresAt))
             .status(200)
             .json({
                 success: true,
@@ -30,7 +30,6 @@ export const loginController = async (req, res) => {
             });
 
     } catch (error) {
-        console.log(error)
         returnError(res, error)
     }
 }
