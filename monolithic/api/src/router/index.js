@@ -17,6 +17,6 @@ router.use("/v1/admin", createAdminRouter({
     authenticate,
     requireAdmin,
     mutationGuards: [csrfProtection],
-    getActorId: req => req.user.userId
+    getActorId: req => req.user?._id
 }));
 export default router;

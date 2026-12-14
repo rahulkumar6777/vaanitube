@@ -7,13 +7,15 @@ import { loginController } from '../../controllers/login.js';
 import { authGuard, authLimit } from '../../../../middleware/auth.middleware.js';
 import { verifyJwt } from '../../../../middleware/verifyJwt.middleware.js';
 import { refreshTokenController, logoutController, logoutAllController } from '../../controllers/refreshToken.controller.js';
+import { FEATURE_FLAGS } from '../../../platform/feature-flags/feature-flags.constants.js';
+import { featureGate } from '../../../platform/feature-flags/feature-gate.middleware.js';
 
 
 const router = express.Router();
 
 
 router.use(authGuard);
-router.use('/register', authLimit('register', 30, 600));
+router.use('/register', authLimit('register', 30, 600), featureGate(FEATURE_FLAGS.REGISTRATION));
 
 // register for viewer
 router.post('/register/viewer-init', initRegisterValidator, initRegisterViewerController);
@@ -25,7 +27,14 @@ router.post('/register/creator-init', authLimit('upload', 6, 600), uploadImage.a
 router.post('/register/verify', verifyRegisterViewerValidator, verifyRegisterController);
 
 
-router.post('/login', authLimit('login', 40, 900), loginValidator, authLimit('email', 10, 900, true), loginController);
+router.post(
+    '/login',
+    authLimit('login', 40, 900),
+    featureGate(FEATURE_FLAGS.LOGIN),
+    loginValidator,
+    authLimit('email', 10, 900, true),
+    loginController
+);
 router.route('/refresh/token')
     .head((_req, res) => res.sendStatus(405))
     .get(authLimit('refresh', 60, 60), refreshTokenController)

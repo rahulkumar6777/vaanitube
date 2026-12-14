@@ -29,6 +29,13 @@ export function createPlatformSettingsController({ getActorId }) {
                 }
 
                 const actorId = getActorId(req);
+                if (!actorId) {
+                    return res.status(401).json({
+                        success: false,
+                        code: "AUTHENTICATION_REQUIRED",
+                        message: "Authentication is required to update features."
+                    });
+                }
 
                 const settings = await updateFeatureFlag(req.body, actorId);
 

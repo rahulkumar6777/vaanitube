@@ -56,16 +56,6 @@ export async function getCachedFeatureFlags() {
     return settings;
 }
 
-export async function isFeatureEnabled(feature) {
-    if (!FEATURE_KEYS.includes(feature)) {
-        throw new Error(`Unknown feature: ${feature}`);
-    }
-
-    const settings = await getPlatformSettings();
-
-    return settings.features[feature] === true;
-}
-
 export async function updateFeatureFlag(input, actorId) {
     if (!validateFeatureUpdate(input)) {
         throw new Error("Invalid feature configuration");
@@ -101,7 +91,7 @@ export async function updateFeatureFlag(input, actorId) {
             }
         },
         {
-            returnOriginal: "after",
+            returnDocument: "after",
             runValidators: true
         }
     ).maxTimeMS(2500).lean();
