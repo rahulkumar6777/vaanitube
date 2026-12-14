@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import { CheckCircle2, FileImage, KeyRound, Mail, ShieldCheck, UserRound } from "lucide-react";
 import { authApi } from "../lib/api.js";
@@ -44,6 +44,17 @@ export function SignupPage() {
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  const [versions, setVersions] = useState(null);
+  const [termsAccepted, setTermsAccepted] = useState(false);
+  const [privacyNoticeAcknowledged, setPrivacyNoticeAcknowledged] = useState(false);
+  const canSubmit = versions && termsAccepted && privacyNoticeAcknowledged;
+
+  useEffect(() => {
+    authApi.legalVersions().then(setVersions).catch(() => {
+      setError("Could not load the legal documents. Reload this page to retry.");
+    });
+  }, []);
+
   const verificationPlaceholder = useMemo(
     () => (form.verificationType === "pan" ? "ABCDE1234F" : "123412341234"),
     [form.verificationType],
@@ -62,6 +73,8 @@ export function SignupPage() {
 
   const submitDetails = async (event) => {
     event.preventDefault();
+    if (!canSubmit) return;
+    const legal = { ...versions, termsAccepted, privacyNoticeAcknowledged };
     setIsSubmitting(true);
     setError("");
     setMessage("");
@@ -69,6 +82,7 @@ export function SignupPage() {
     try {
       if (role === "creator") {
         const creatorPayload = new FormData();
+        Object.entries(legal).forEach(([key, value]) => creatorPayload.append(key, String(value)));
         creatorPayload.append("fullName", form.fullName);
         creatorPayload.append("email", form.email);
         creatorPayload.append("phoneno", form.phoneno);
@@ -82,6 +96,7 @@ export function SignupPage() {
         await authApi.initCreatorSignup(creatorPayload);
       } else {
         await authApi.initViewerSignup({
+          ...legal,
           fullName: form.fullName,
           email: form.email,
           phoneno: form.phoneno,
@@ -138,7 +153,13 @@ export function SignupPage() {
                     role === option ? "bg-neutral-950 text-white shadow-sm" : "text-neutral-700 hover:bg-neutral-200"
                   }`}
                   key={option}
-                  onClick={() => setRole(option)}
+                  onClick={() => {
+                    if (role !== option) {
+                      setRole(option);
+                      setTermsAccepted(false);
+                      setPrivacyNoticeAcknowledged(false);
+                    }
+                  }}
                   type="button"
                 >
                   {option}
@@ -225,9 +246,33 @@ export function SignupPage() {
               </div>
             )}
 
+            <fieldset className="space-y-3 rounded-lg border border-neutral-200 bg-neutral-50 p-4 text-sm text-neutral-800" disabled={!versions || isSubmitting}>
+              <legend className="px-1 font-semibold">Before you register</legend>
+              {role === "creator" && (
+                <p>We use your ID details and photos for creator review. Use sample documents only during testing.</p>
+              )}
+              {!versions && <p role="status">Waiting for the legal documents...</p>}
+              {versions && (
+                <>
+                  <div className="flex items-start gap-2">
+                    <input className="mt-1 accent-neutral-950" id="terms" type="checkbox" required checked={termsAccepted} onChange={e => setTermsAccepted(e.target.checked)} />
+                    <div><label htmlFor="terms">I agree to the Terms of Service.</label>{" "}
+                      <a className="font-medium underline underline-offset-2" target="_blank" rel="noopener noreferrer" href={authApi.legalUrl("terms", versions.termsVersion)}>Read terms</a>
+                    </div>
+                  </div>
+                  <div className="flex items-start gap-2">
+                    <input className="mt-1 accent-neutral-950" id="privacy" type="checkbox" required checked={privacyNoticeAcknowledged} onChange={e => setPrivacyNoticeAcknowledged(e.target.checked)} />
+                    <div><label htmlFor="privacy">I acknowledge the Privacy Notice.</label>{" "}
+                      <a className="font-medium underline underline-offset-2" target="_blank" rel="noopener noreferrer" href={authApi.legalUrl("privacy", versions.privacyNoticeVersion)}>Read privacy notice</a>
+                    </div>
+                  </div>
+                </>
+              )}
+            </fieldset>
+
             <button
               className="h-11 w-full rounded-full bg-neutral-950 px-5 text-sm font-semibold text-white transition hover:bg-neutral-800 disabled:cursor-not-allowed disabled:bg-neutral-400"
-              disabled={isSubmitting}
+              disabled={isSubmitting || !canSubmit}
               type="submit"
             >
               {isSubmitting ? "Sending OTP..." : "Send OTP"}

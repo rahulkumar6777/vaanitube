@@ -43,6 +43,8 @@ export const apiFetch = async (path, options = {}) => {
 const authHeaders = (accessToken) => (accessToken ? { Authorization: `Bearer ${accessToken}` } : {});
 
 export const authApi = {
+  legalVersions: () => apiFetch("/v1/legal"),
+  legalUrl: (name, version) => `${API_BASE_URL}/v1/legal/${name}?version=${encodeURIComponent(version)}`,
   login: (payload) =>
     apiFetch("/v1/auth/login", {
       method: "POST",
