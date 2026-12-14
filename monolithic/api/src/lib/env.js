@@ -11,6 +11,7 @@ const requiredEnvs = [
     "FRONTEND_URI",
     "RAZORPAY_KEY_ID", "RAZORPAY_KEY_SECRET",
     "DOMAINDROP_SPACE_ID", "DOMAINDROP_API_KEY",
+    "CSRF_ALLOWED_ORIGINS",
 ]
 
 for (const env of requiredEnvs) {
@@ -47,4 +48,5 @@ export const envs = {
     RAZORPAY_KEY_SECRET: process.env.RAZORPAY_KEY_SECRET,
     DOMAINDROP_SPACE_ID: process.env.DOMAINDROP_SPACE_ID,
     DOMAINDROP_API_KEY: process.env.DOMAINDROP_API_KEY,
+    CSRF_ALLOWED_ORIGINS: process.env.CSRF_ALLOWED_ORIGINS.split(',').map(origin => origin.trim())
 }

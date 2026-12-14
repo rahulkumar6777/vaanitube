@@ -5,7 +5,7 @@ import { envs } from "./lib/env.js";
 import { httpMetrics } from "./modules/platform/observability/http-metrics.middleware.js";
 import { createHealthService } from "./modules/platform/health/health.service.js";
 import { createHealthRouter } from "./modules/platform/health/health.routes.js";
-
+import { initializePlatformSettings } from "./modules/platform/settings/platform-settings.service.js";
 
 const healthService = createHealthService({
     redisPing: () => getRedis().ping()
@@ -30,23 +30,20 @@ const startServer = async () => {
         // here i connect to the database before starting the server
         await Promise.all([connectToMongoDB(), connectRedis()]);
 
+        // Phase 2
+        await initializePlatformSettings();
+
         const server = app.listen(envs.PORT, 'localhost', () => {
             console.log(
                 `[SERVER] Running at http://localhost:${envs.PORT}`
             );
         });
 
-
-        // const platformMaintenance = setInterval(platformWorker, 60000);
-        // platformMaintenance.unref();
-        // void platformWorker();
-
         let shuttingDown = false;
         const shutdown = () => {
 
             if (shuttingDown) return;
             shuttingDown = true;
-            // clearInterval(platformMaintenance);
 
             console.log("[SERVER] Shutting down");
 

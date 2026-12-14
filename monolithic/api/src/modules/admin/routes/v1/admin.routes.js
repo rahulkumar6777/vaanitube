@@ -1,17 +1,27 @@
-import express from 'express';
-import { createHealthController } from '../../../platform/health/health.controller.js';
-import { getRedis } from '../../../../config/redis/redis.js';
-import { createHealthService } from '../../../platform/health/health.service.js';
+import express from "express";
 
-const router = express.Router();
+import { getRedis } from "../../../../config/redis/redis.js";
 
+import { createHealthController } from "../../../platform/health/health.controller.js";
+import { createHealthService } from "../../../platform/health/health.service.js";
+import { createPlatformRouter } from "../../../platform/routes/v1/platform.routes.js";
 
-const healthService = createHealthService({
-    redisPing: () => getRedis().ping()
-});
-const healthController = createHealthController(healthService);
+export function createAdminRouter({ authenticate, requireAdmin, mutationGuards, getActorId }) {
+    const router = express.Router();
 
 
-router.get("/health", healthController.details)
+    const healthService = createHealthService({
+        redisPing: () => getRedis().ping()
+    });
+    const healthController = createHealthController(healthService);
 
-export default router;
+
+    // Health monitoring
+    router.get("/health", authenticate, requireAdmin, healthController.details);
+
+
+    // Platform management
+    router.use("/platform", createPlatformRouter({ mutationGuards, getActorId }));
+
+    return router;
+}
