@@ -13,11 +13,6 @@ router.use('/v1/legal', legalRouter);
 router.use('/v1/auth', identityRouter);
 router.use('/v1/channels', channelRouter);
 router.use('/v1/user', identityRouter);
-router.use("/v1/admin", createAdminRouter({
-    authenticate,
-    requireAdmin,
-    mutationGuards: [csrfProtection],
-    getActorId: req => req.user?._id
-}));
+router.use("/v1/admin", createAdminRouter({ authenticate, requireAdmin, mutationGuards: [csrfProtection], getActorId: req => req.user?._id }));
 
 export default router;

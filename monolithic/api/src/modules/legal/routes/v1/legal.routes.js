@@ -1,9 +1,5 @@
 import express from 'express';
-import {
-    getLegalVersionsController,
-    getTermsController,
-    getPrivacyNoticeController
-} from '../../controllers/legal.controller.js';
+import { getLegalVersionsController, getTermsController, getPrivacyNoticeController } from '../../controllers/legal.controller.js';
 import { requireDependencies } from '../../../platform/health/dependency-gate.middleware.js';
 
 const router = express.Router();
