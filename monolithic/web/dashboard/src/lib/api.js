@@ -1,11 +1,11 @@
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL;
 
 const normalizeError = async (response) => {
-  let payload = null;
+  let payload;
 
   try {
     payload = await response.json();
-  } catch (_error) {
+  } catch {
     payload = null;
   }
 
@@ -40,6 +40,8 @@ export const apiFetch = async (path, options = {}) => {
   return response.json();
 };
 
+const authHeaders = (accessToken) => (accessToken ? { Authorization: `Bearer ${accessToken}` } : {});
+
 export const authApi = {
   login: (payload) =>
     apiFetch("/v1/auth/login", {
@@ -67,6 +69,22 @@ export const authApi = {
   verifySignup: (payload) =>
     apiFetch("/v1/auth/register/verify", {
       method: "POST",
+      body: JSON.stringify(payload),
+    }),
+};
+
+export const channelApi = {
+  initPayment: (payload, accessToken) =>
+    apiFetch("/v1/channels/payment/init", {
+      method: "POST",
+      headers: authHeaders(accessToken),
+      body: JSON.stringify(payload),
+    }),
+
+  verifyPayment: (payload, accessToken) =>
+    apiFetch("/v1/channels/payment/verify", {
+      method: "POST",
+      headers: authHeaders(accessToken),
       body: JSON.stringify(payload),
     }),
 };

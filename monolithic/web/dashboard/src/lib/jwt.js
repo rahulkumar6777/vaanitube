@@ -12,7 +12,7 @@ export const decodeJwt = (token) => {
     const normalizedPayload = payload.replace(/-/g, "+").replace(/_/g, "/");
     const decodedPayload = atob(normalizedPayload);
     return JSON.parse(decodedPayload);
-  } catch (_error) {
+  } catch {
     return null;
   }
 };

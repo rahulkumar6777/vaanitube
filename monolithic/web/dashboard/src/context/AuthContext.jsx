@@ -1,3 +1,4 @@
+/* eslint-disable react-refresh/only-export-components */
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { authApi } from "../lib/api.js";
 import { getTokenExpiryMs, getUserFromToken } from "../lib/jwt.js";
@@ -59,13 +60,17 @@ export function AuthProvider({ children }) {
   const bootstrapSession = useCallback(async () => {
     try {
       await refreshAccessToken({ showChecking: true });
-    } catch (_error) {
+    } catch {
       clearSession();
     }
   }, [clearSession, refreshAccessToken]);
 
   useEffect(() => {
-    bootstrapSession();
+    const startSession = async () => {
+      await bootstrapSession();
+    };
+
+    startSession();
   }, [bootstrapSession]);
 
   useEffect(() => {
@@ -82,7 +87,7 @@ export function AuthProvider({ children }) {
     const refreshTimer = window.setTimeout(async () => {
       try {
         await refreshAccessToken();
-      } catch (_error) {
+      } catch {
         clearSession();
       }
     }, delayMs);
