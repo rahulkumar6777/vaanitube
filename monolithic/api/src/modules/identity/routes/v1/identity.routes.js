@@ -23,7 +23,7 @@ router.use('/register', requireAccountDependencies, authLimit('register', 30, 60
 router.post('/register/viewer-init', initRegisterValidator, initRegisterViewerController);
 
 // register for creator
-router.post('/register/creator-init', authLimit('upload', 6, 600), uploadImage.array("verificationPhotos", 2), handleUploadError, initRegisterCreatorValidation, initRegisterCreatorController);
+router.post('/register/creator-init', authLimit('upload', 6, 600), requireDependencies('storage'), uploadImage.array("verificationPhotos", 2), handleUploadError, initRegisterCreatorValidation, initRegisterCreatorController);
 
 // verify register
 router.post('/register/verify', verifyRegisterViewerValidator, verifyRegisterController);

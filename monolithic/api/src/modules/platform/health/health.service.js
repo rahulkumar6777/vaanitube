@@ -1,12 +1,14 @@
 import mongoose from "mongoose";
 import os from "node:os";
 import { getRedis } from "../../../config/redis/redis.js";
+import { drop } from "../../../utils/domaindrop/domaindrop.js";
 import { probeDependency } from "./dependency-probe.js";
 import { getHttpMetrics } from "../observability/metrics.service.js";
 
 const toMB = bytes => Number((bytes / 1024 / 1024).toFixed(2));
 
-export const DEPENDENCIES = Object.freeze(["mongodb", "redis"]);
+const READINESS_DEPENDENCIES = Object.freeze(["mongodb", "redis"]);
+export const DEPENDENCIES = Object.freeze([...READINESS_DEPENDENCIES, "storage"]);
 
 export function createHealthService({ redisPing, cacheMs = 5000, timeoutMs = 2000 }) {
     const checks = {
@@ -21,6 +23,10 @@ export function createHealthService({ redisPing, cacheMs = 5000, timeoutMs = 200
             if (await redisPing() !== "PONG") {
                 throw new Error("Invalid Redis response");
             }
+        },
+        async storage() {
+            const storage = await drop.storage.get({ signal: AbortSignal.timeout(timeoutMs) });
+            if (!storage?.policy) throw new Error("Invalid storage response");
         }
     };
 
@@ -95,10 +101,12 @@ export function createHealthService({ redisPing, cacheMs = 5000, timeoutMs = 200
         saveResult(name, unavailable(name));
     }
 
-    async function checkDependencies(names = DEPENDENCIES) {
+    async function checkDependencies(names = READINESS_DEPENDENCIES, requiredNames = names) {
         const dependencies = await Promise.all(names.map(name => checkDependency(name)));
         return {
-            ready: !shuttingDown && dependencies.every(dependency => dependency.status === "healthy"),
+            ready: !shuttingDown && dependencies.every(dependency =>
+                !requiredNames.includes(dependency.name) || dependency.status === "healthy"
+            ),
             dependencies,
             checkedAt: dependencies.map(dependency => dependency.checkedAt).sort().at(-1)
         };
@@ -171,7 +179,7 @@ export function createHealthService({ redisPing, cacheMs = 5000, timeoutMs = 200
     }
 
     async function getHealth() {
-        const dependencyHealth = await checkDependencies();
+        const dependencyHealth = await checkDependencies(DEPENDENCIES, READINESS_DEPENDENCIES);
 
         return {
             ...dependencyHealth,
