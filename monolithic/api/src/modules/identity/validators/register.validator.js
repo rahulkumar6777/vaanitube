@@ -1,6 +1,18 @@
 import { body } from 'express-validator';
 
+const accepted = value => value === true || value === 'true';
+
+const legalValidation = [
+    body('termsAccepted').custom(accepted).withMessage('Accept the Terms of Service to register.'),
+    body('privacyNoticeAcknowledged').custom(accepted).withMessage('Acknowledge the Privacy Notice to register.'),
+    body('termsVersion').isString().bail().isLength({ min: 1, max: 64 })
+        .withMessage('Reload signup and review the current Terms of Service.'),
+    body('privacyNoticeVersion').isString().bail().isLength({ min: 1, max: 64 })
+        .withMessage('Reload signup and review the current Privacy Notice.')
+];
+
 export const initRegisterValidator = [
+    ...legalValidation,
     body('fullName').isString().bail()
         .trim()
         .notEmpty()
@@ -55,6 +67,7 @@ export const verifyRegisterViewerValidator = [
 
 
 export const initRegisterCreatorValidation = [
+    ...legalValidation,
     body("fullName").isString().bail()
         .trim()
         .notEmpty()

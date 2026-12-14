@@ -1,4 +1,3 @@
-import { User } from "./modules/identity/models/user.model.js";
 import { connectToMongoDB, disconnectFromMongoDB } from "./config/dataBases/mongoDb.js";
 import { connectRedis } from "./config/redis/redis.js";
 import app from "./index.js";
@@ -18,19 +17,56 @@ import router from "./router/index.js";
 app.use('/api', router)
 
 
-// process.on("SIGINT", async () => {
-//     await disconnectFromMongoDB()
-// })
+const startServer = async () => {
+    try {
 
-// process.on("SIGTERM", async () => {
-//     await disconnectFromMongoDB()
-// });
+        // here i connect to the database before starting the server
+        await Promise.all([connectToMongoDB(), connectRedis()]);
+
+        const server = app.listen(envs.PORT, 'localhost', () => {
+            console.log(
+                `[SERVER] Running at http://localhost:${envs.PORT}`
+            );
+        });
 
 
-await connectToMongoDB();
-await User.init();
-await connectRedis();
+        // const platformMaintenance = setInterval(platformWorker, 60000);
+        // platformMaintenance.unref();
+        // void platformWorker();
 
-app.listen(envs.PORT, () => {
-    console.log(`Server is running on port ${envs.PORT} in ${envs.NODE_ENV} mode`);
-});
+        let shuttingDown = false;
+        const shutdown = () => {
+
+            if (shuttingDown) return;
+            shuttingDown = true;
+           // clearInterval(platformMaintenance);
+
+            console.log("[SERVER] Shutting down");
+
+            server.close(async () => {
+                try {
+                    await disconnectFromMongoDB();
+                    process.exit(0);
+                } catch {
+                    process.exit(1);
+                }
+            });
+
+            setTimeout(() => process.exit(1), 10000).unref();
+        };
+
+        server.on("error", (err) => {
+            console.error("[SERVER]", err.message);
+            process.exit(1);
+        });
+
+        process.on("SIGTERM", shutdown);
+        process.on("SIGINT", shutdown);
+
+    } catch {
+        console.error("[STARTUP ERROR] Could not initialize MongoDB, Redis, required indexes, or server");
+        process.exit(1);
+    }
+};
+
+startServer();

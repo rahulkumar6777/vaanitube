@@ -1,3 +1,4 @@
+import { getRegistrationLegalRecord } from '../../legal/services/legal.service.js';
 import { AppError } from "../../../utils/errors/AppError.js";
 import crypto from 'crypto';
 import { envs } from "../../../lib/env.js";
@@ -37,6 +38,7 @@ const startRegistration = async (req, role) => {
     const redis = getRedis();
     const { fullName, email, phoneno, password, age, verificationType, verificationValue, address } = req.body;
 
+    const legal = await getRegistrationLegalRecord(req.body);
     if (await User.exists({ email })) return;
 
     const location = await getLocationFromIP(req.ip);
@@ -50,6 +52,7 @@ const startRegistration = async (req, role) => {
         role,
         country: location?.country || null,
         state: location?.state || 'Unknown',
+        legal,
         registrationExpiresAt: new Date(Date.now() + 600000)
     });
 
