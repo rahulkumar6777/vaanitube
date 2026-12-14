@@ -1,5 +1,5 @@
 import { validationResult } from "express-validator";
-import { returnError } from "../../../utils/errors/errorHandler.js";
+import { returnDependencyError, returnError } from "../../../utils/errors/errorHandler.js";
 import { initRegisterCreatorService, initRegisterViewer, verifyRegisterService } from "../services/Register.service.js";
 import fs from "fs/promises";
 
@@ -69,6 +69,7 @@ export const initRegisterCreatorController = async (req, res) => {
         });
 
     } catch (error) {
+        if (returnDependencyError(res, error)) return;
         console.error('Error in initRegisterCreatorController:', error);
         returnError(res, error)
     } finally {

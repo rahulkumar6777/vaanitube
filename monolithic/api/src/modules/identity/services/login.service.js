@@ -8,7 +8,9 @@ export const loginService = async (req) => {
     const { email, password } = req.body;
     const user = await User.findOne({ email }).select('+password');
 
-    const valid = await user.checkpassword(password, user.password);
+    const valid = user
+        ? await user.checkpassword(password, user.password)
+        : await bcrypt.compare(password, dummyHash);
     if (!user || !valid) {
         throw new AppError('Invalid Credentials', 401);
     }

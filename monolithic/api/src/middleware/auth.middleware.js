@@ -3,6 +3,7 @@ import { getRedis } from '../config/redis/redis.js';
 import { redisCachingKey } from '../utils/cache/rediskeys.js';
 import { hashToken } from '../utils/security/generateToken.js';
 import { validationResult } from 'express-validator';
+import { returnDependencyError } from '../utils/errors/errorHandler.js';
 
 const frontend = new URL(envs.FRONTEND_URI).origin;
 
@@ -41,7 +42,8 @@ export const authLimit = (action, limit, seconds, byEmail = false) => async (req
             return res.status(429).json({ message: 'Too many requests. Please try again later' });
         }
         next();
-    } catch {
+    } catch (error) {
+        if (returnDependencyError(res, error)) return;
         return res.status(503).json({ message: 'Authentication temporarily unavailable' });
     }
 };

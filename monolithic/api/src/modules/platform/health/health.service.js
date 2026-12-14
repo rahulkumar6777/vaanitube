@@ -1,63 +1,140 @@
 import mongoose from "mongoose";
 import os from "node:os";
+import { getRedis } from "../../../config/redis/redis.js";
 import { probeDependency } from "./dependency-probe.js";
 import { getHttpMetrics } from "../observability/metrics.service.js";
 
 const toMB = bytes => Number((bytes / 1024 / 1024).toFixed(2));
 
-export function createHealthService({ redisPing }) {
-    let cachedHealth;
-    let pendingCheck;
-    let lastCheckedAt = 0;
+export const DEPENDENCIES = Object.freeze(["mongodb", "redis"]);
 
-    async function checkDependencies() {
-        if (cachedHealth && Date.now() - lastCheckedAt < 5000) {
-            return cachedHealth;
+export function createHealthService({ redisPing, cacheMs = 5000, timeoutMs = 2000 }) {
+    const checks = {
+        async mongodb() {
+            if (mongoose.connection.readyState !== 1 || !mongoose.connection.db) {
+                throw new Error("MongoDB disconnected");
+            }
+
+            await mongoose.connection.db.command({ ping: 1 }, { timeoutMS: timeoutMs });
+        },
+        async redis() {
+            if (await redisPing() !== "PONG") {
+                throw new Error("Invalid Redis response");
+            }
         }
+    };
 
-        if (pendingCheck) {
-            return pendingCheck;
+    const states = Object.fromEntries(DEPENDENCIES.map(name => [name, {
+        expiresAt: 0,
+        generation: 0,
+        metrics: { successes: 0, failures: 0, transitions: 0, recoveries: 0, totalDurationMs: 0 }
+    }]));
+    let shuttingDown = false;
+
+    function unavailable(name) {
+        return { name, status: "unavailable", latencyMs: 0, checkedAt: new Date().toISOString() };
+    }
+
+    function saveResult(name, result) {
+        const state = states[name];
+        const before = state.result?.status;
+        state.result = result;
+        state.expiresAt = Date.now() + cacheMs;
+
+        if (before === result.status) return;
+        state.metrics.transitions++;
+        if (result.status === "unavailable") {
+            state.unavailableSince = Date.now();
+            console.warn({ type: "dependency.unavailable", dependency: name });
+        } else if (before === "unavailable") {
+            state.metrics.recoveries++;
+            console.log({
+                type: "dependency.recovered",
+                dependency: name,
+                outageDurationMs: Date.now() - state.unavailableSince
+            });
         }
+    }
 
-        pendingCheck = Promise.all([
-            probeDependency("mongodb", async () => {
-                if (
-                    mongoose.connection.readyState !== 1 ||
-                    !mongoose.connection.db
-                ) {
-                    throw new Error("MongoDB disconnected");
-                }
+    function checkDependency(name, refresh = false) {
+        const state = states[name];
+        if (shuttingDown) return unavailable(name);
+        if (!refresh && Date.now() < state.expiresAt) return state.result;
+        if (state.pending) return state.pending;
 
-                await mongoose.connection.db.command({
-                    ping: 1
-                });
-            }),
+        // A timed-out probe still owns this slot until the driver settles.
+        if (state.inFlight) return unavailable(name);
 
-            probeDependency("redis", async () => {
-                const response = await redisPing();
+        const generation = state.generation;
+        state.pending = probeDependency(name, () => {
+            const operation = Promise.resolve().then(checks[name]);
+            state.inFlight = operation;
+            const clear = () => { state.inFlight = null; };
+            operation.then(clear, clear);
+            return operation;
+        }, timeoutMs).then(result => {
+            state.metrics[result.status === "healthy" ? "successes" : "failures"]++;
+            state.metrics.totalDurationMs += result.latencyMs;
+            if (shuttingDown) return unavailable(name);
+            if (generation !== state.generation) return state.result;
 
-                if (response !== "PONG") {
-                    throw new Error("Invalid Redis response");
-                }
-            })
-        ]).then(dependencies => {
-            cachedHealth = {
-                ready: dependencies.every(
-                    dependency => dependency.status === "healthy"
-                ),
-                dependencies,
-                checkedAt: new Date().toISOString()
-            };
-
-            lastCheckedAt = Date.now();
-
-            return cachedHealth;
-
+            saveResult(name, result);
+            return result;
         }).finally(() => {
-            pendingCheck = null;
+            state.pending = null;
         });
 
-        return pendingCheck;
+        return state.pending;
+    }
+
+    function markUnavailable(name) {
+        if (shuttingDown || !Object.hasOwn(states, name)) return;
+        const state = states[name];
+        if (state.result?.status === "unavailable" && !state.pending) return;
+        state.generation++;
+        saveResult(name, unavailable(name));
+    }
+
+    async function checkDependencies(names = DEPENDENCIES) {
+        const dependencies = await Promise.all(names.map(name => checkDependency(name)));
+        return {
+            ready: !shuttingDown && dependencies.every(dependency => dependency.status === "healthy"),
+            dependencies,
+            checkedAt: dependencies.map(dependency => dependency.checkedAt).sort().at(-1)
+        };
+    }
+
+    function startMonitoring(redis) {
+        const refresh = () => {
+            DEPENDENCIES.forEach(name => void checkDependency(name, true));
+        };
+        const timer = setInterval(refresh, cacheMs);
+        timer.unref();
+
+        const connections = [
+            [mongoose.connection, "mongodb", "connected", "disconnected"],
+            [redis, "redis", "ready", "close"]
+        ];
+        const removeListeners = connections.map(([connection, name, up, down]) => {
+            const disconnected = () => markUnavailable(name);
+            const connected = () => {
+                states[name].expiresAt = 0;
+                void checkDependency(name);
+            };
+            connection.on(up, connected);
+            connection.on(down, disconnected);
+            return () => {
+                connection.off(up, connected);
+                connection.off(down, disconnected);
+            };
+        });
+
+        refresh();
+        return () => {
+            shuttingDown = true;
+            clearInterval(timer);
+            removeListeners.forEach(remove => remove());
+        };
     }
 
     function getSystemHealth() {
@@ -99,13 +176,26 @@ export function createHealthService({ redisPing }) {
         return {
             ...dependencyHealth,
             system: getSystemHealth(),
-            metrics: getHttpMetrics()
+            metrics: {
+                ...getHttpMetrics(),
+                dependencyProbes: Object.fromEntries(DEPENDENCIES.map(name => [name, { ...states[name].metrics }]))
+            }
         };
     }
 
     return {
         checkDependencies,
+        markUnavailable,
+        startMonitoring,
         getSystemHealth,
         getHealth
     };
 }
+
+export const healthService = createHealthService({
+    redisPing: () => {
+        const redis = getRedis();
+        if (redis.status !== "ready") throw new Error("Redis disconnected");
+        return redis.ping();
+    }
+});

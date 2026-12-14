@@ -10,6 +10,8 @@ const metrics = {
     serverErrors: 0,
     rateLimited: 0,
     abortedRequests: 0,
+    dependencyRejectedRequests: 0,
+    featureDisabledRequests: 0,
     totalDurationMs: 0,
     maximumDurationMs: 0
 };
@@ -51,6 +53,14 @@ export function finishRequest(startedAt, statusCode, aborted = false) {
     if (statusCode === 429) {
         metrics.rateLimited++;
     }
+}
+
+export function recordDependencyRejection() {
+    metrics.dependencyRejectedRequests++;
+}
+
+export function recordFeatureDisabled() {
+    metrics.featureDisabledRequests++;
 }
 
 export function getHttpMetrics() {

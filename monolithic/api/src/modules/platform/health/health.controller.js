@@ -1,6 +1,7 @@
 export function createHealthController(healthService) {
     return {
         liveness(req, res) {
+            res.set("Cache-Control", "no-store");
             return res.status(200).json({
                 success: true,
                 status: "alive"
@@ -8,6 +9,7 @@ export function createHealthController(healthService) {
         },
 
         async readiness(req, res, next) {
+            res.set("Cache-Control", "no-store");
             try {
                 const health =
                     await healthService.checkDependencies();
@@ -27,6 +29,7 @@ export function createHealthController(healthService) {
         },
 
         async details(req, res, next) {
+            res.set("Cache-Control", "no-store");
             try {
                 const health = await healthService.getHealth();
 

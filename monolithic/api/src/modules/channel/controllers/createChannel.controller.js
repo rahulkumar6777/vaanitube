@@ -1,4 +1,4 @@
-import { returnError } from "../../../utils/errors/errorHandler.js";
+import { returnDependencyError, returnError } from "../../../utils/errors/errorHandler.js";
 import { validationResult } from 'express-validator';
 import { initChannelPaymentService, verifyChannelPaymentService } from "../services/createChannel.service.js";
 
@@ -58,6 +58,7 @@ export const verifyChannelPaymentController = async (req, res) => {
         })
 
     } catch (error) {
+        if (returnDependencyError(res, error)) return;
         console.log(error)
         returnError(res, error)
     }

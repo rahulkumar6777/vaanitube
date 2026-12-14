@@ -2,19 +2,10 @@ import { connectToMongoDB, disconnectFromMongoDB } from "./config/dataBases/mong
 import { connectRedis, disconnectRedis, getRedis } from "./config/redis/redis.js";
 import app from "./index.js";
 import { envs } from "./lib/env.js";
-import { httpMetrics } from "./modules/platform/observability/http-metrics.middleware.js";
-import { createHealthService } from "./modules/platform/health/health.service.js";
+import { healthService } from "./modules/platform/health/health.service.js";
 import { createHealthRouter } from "./modules/platform/health/health.routes.js";
 import { initializePlatformSettings } from "./modules/platform/settings/platform-settings.service.js";
-
-const healthService = createHealthService({
-    redisPing: () => getRedis().ping()
-});
-
-
-// ye middleware is used to record http metrics for observability
-app.use(httpMetrics);
-
+import { returnError } from "./utils/errors/errorHandler.js";
 
 // this is the health check endpoint
 app.use("/health", createHealthRouter(healthService));
@@ -22,6 +13,10 @@ app.use("/health", createHealthRouter(healthService));
 // routers
 import router from "./router/index.js";
 app.use('/api', router)
+app.use((error, _req, res, next) => {
+    if (res.headersSent) return next(error);
+    return returnError(res, error);
+});
 
 
 const startServer = async () => {
@@ -32,6 +27,7 @@ const startServer = async () => {
 
         // Phase 2
         await initializePlatformSettings();
+        const stopMonitoring = healthService.startMonitoring(getRedis());
 
         const server = app.listen(envs.PORT, 'localhost', () => {
             console.log(
@@ -44,6 +40,7 @@ const startServer = async () => {
 
             if (shuttingDown) return;
             shuttingDown = true;
+            stopMonitoring();
 
             console.log("[SERVER] Shutting down");
 

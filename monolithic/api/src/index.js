@@ -8,6 +8,11 @@ const app = express();
 app.set('trust proxy', process.env.TRUSTED_PROXIES?.split(',').map(ip => ip.trim()) || false);
 
 
+// ye middleware is used to record http metrics for observability
+import { httpMetrics } from "./modules/platform/observability/http-metrics.middleware.js";
+app.use(httpMetrics);
+
+
 // middleware to parse JSON request bodies
 app.use(express.json({ limit: '32kb' }));
 app.use(express.urlencoded({ extended: false, limit: '32kb', parameterLimit: 40 }));
