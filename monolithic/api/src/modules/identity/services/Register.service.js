@@ -7,7 +7,7 @@ import { redisCachingKey } from "../../../utils/cache/rediskeys.js";
 import { transporter } from "../../../utils/mail/transporter.js";
 import { User } from '../models/user.model.js';
 import { getLocationFromIP } from "../../../utils/getLocationFromIP.js";
-import { uploadVerificationPhotos, deleteDomainDropFiles } from "../../../utils/domaindrop/drop.js";
+import { uploadVerificationPhotos, deleteDomainDropFiles } from "../../../utils/domaindrop/verificationPhotos/upload.js";
 import { creatorVerificationQueue } from "../../../utils/queues/queues.js";
 
 

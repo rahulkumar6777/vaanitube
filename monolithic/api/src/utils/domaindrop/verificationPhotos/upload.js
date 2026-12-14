@@ -1,8 +1,8 @@
-import { AppError } from '../errors/AppError.js';
-import { envs } from '../../lib/env.js';
-import { vaanitubeFilesPathKey } from './filesPathkey.js';
-import { progressLogger } from './uploadProgress.js';
-import { drop } from './domaindrop.js';
+import { AppError } from '../../errors/AppError.js';
+import { envs } from '../../../lib/env.js';
+import { vaanitubeFilesPathKey } from '../filesPathkey.js';
+import { drop } from '../domaindrop.js';
+import { uploadFileOnDomainDrop } from '../uploader.js';
 
 export const deleteDomainDropFiles = async (files) => {
     await Promise.all(files.map(async ({ fileId }) => {
@@ -23,13 +23,12 @@ export const uploadVerificationPhotos = async (files, userId) => {
         }
 
         for (const file of files) {
-            const result = await drop.files.upload({
+            const result = await uploadFileOnDomainDrop({
                 spaceId: envs.DOMAINDROP_SPACE_ID,
                 path: vaanitubeFilesPathKey.verificationPhoto(file.filename, userId),
                 file: file.path,
                 mimeType: file.mimetype,
-                retries: 2,
-                onProgress: progressLogger(`Verification photo ${uploaded.length + 1}`)
+                label: `Verification photo ${uploaded.length + 1}`
             });
             if (!result?.id) throw new Error('Missing DomainDrop file ID');
             uploaded.push({ fileId: result.id });
