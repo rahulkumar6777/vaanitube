@@ -1,6 +1,7 @@
 ﻿import React, { useEffect, useMemo, useState } from 'react';
 import {
   Image,
+  Linking,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -20,7 +21,7 @@ import {
 } from 'lucide-react-native';
 import { launchImageLibrary, type Asset } from 'react-native-image-picker';
 import { useAuth } from '../context/AuthContext';
-import { authApi } from '../lib/api';
+import { authApi, type LegalVersions } from '../lib/api';
 import type { AppScreen, SignupRole, VerificationType } from '../types';
 
 type SignupScreenProps = {
@@ -109,6 +110,21 @@ export function SignupScreen({ onNavigate }: SignupScreenProps) {
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  const [versions, setVersions] = useState<LegalVersions | null>(null);
+  const [termsAccepted, setTermsAccepted] = useState(false);
+  const [privacyNoticeAcknowledged, setPrivacyNoticeAcknowledged] =
+    useState(false);
+  const canSubmit = !!versions && termsAccepted && privacyNoticeAcknowledged;
+
+  useEffect(() => {
+    authApi
+      .legalVersions()
+      .then(setVersions)
+      .catch(() => {
+        setError('Could not load the legal documents. Reopen signup to retry.');
+      });
+  }, []);
+
   const verificationPlaceholder = useMemo(
     () => (form.verificationType === 'pan' ? 'ABCDE1234F' : '123412341234'),
     [form.verificationType],
@@ -161,6 +177,8 @@ export function SignupScreen({ onNavigate }: SignupScreenProps) {
   };
 
   const submitDetails = async () => {
+    if (!versions || !canSubmit) return;
+    const legal = { ...versions, termsAccepted, privacyNoticeAcknowledged };
     const age = Number(form.age);
 
     setError('');
@@ -181,6 +199,9 @@ export function SignupScreen({ onNavigate }: SignupScreenProps) {
     try {
       if (role === 'creator') {
         const creatorPayload = new FormData();
+        Object.entries(legal).forEach(([key, value]) => {
+          creatorPayload.append(key, String(value));
+        });
         creatorPayload.append('fullName', form.fullName.trim());
         creatorPayload.append('email', form.email.trim());
         creatorPayload.append('phoneno', form.phoneno.trim());
@@ -215,6 +236,7 @@ export function SignupScreen({ onNavigate }: SignupScreenProps) {
         await authApi.initCreatorSignup(creatorPayload);
       } else {
         await authApi.initViewerSignup({
+          ...legal,
           fullName: form.fullName.trim(),
           email: form.email.trim(),
           phoneno: form.phoneno.trim(),
@@ -296,7 +318,13 @@ export function SignupScreen({ onNavigate }: SignupScreenProps) {
                     <Pressable
                       accessibilityRole="button"
                       key={option}
-                      onPress={() => setRole(option)}
+                      onPress={() => {
+                        if (role !== option) {
+                          setRole(option);
+                          setTermsAccepted(false);
+                          setPrivacyNoticeAcknowledged(false);
+                        }
+                      }}
                       style={({ pressed }) => [
                         styles.roleOption,
                         isActive && styles.roleOptionActive,
@@ -470,13 +498,79 @@ export function SignupScreen({ onNavigate }: SignupScreenProps) {
                 </View>
               )}
 
+              {role === 'creator' && (
+                <Text style={styles.legalText}>
+                  We use your ID details and photos for creator review. Use
+                  sample documents only during testing.
+                </Text>
+              )}
+              {versions ? (
+                <View>
+                  {(
+                    [
+                      [
+                        'terms',
+                        'I agree to the Terms of Service.',
+                        'Read terms',
+                        termsAccepted,
+                        setTermsAccepted,
+                        versions.termsVersion,
+                      ],
+                      [
+                        'privacy',
+                        'I acknowledge the Privacy Notice.',
+                        'Read privacy notice',
+                        privacyNoticeAcknowledged,
+                        setPrivacyNoticeAcknowledged,
+                        versions.privacyNoticeVersion,
+                      ],
+                    ] as const
+                  ).map(([name, label, link, checked, setChecked, version]) => (
+                    <View key={name}>
+                      <Pressable
+                        accessibilityRole="checkbox"
+                        accessibilityState={{ checked }}
+                        accessibilityLabel={label}
+                        disabled={isSubmitting}
+                        onPress={() => setChecked(!checked)}
+                        style={styles.legalRow}
+                      >
+                        <View
+                          style={[styles.box, checked && styles.checkedBox]}
+                        >
+                          {checked && <CheckCircle2 size={16} color="#fff" />}
+                        </View>
+                        <Text style={styles.legalText}>{label}</Text>
+                      </Pressable>
+                      <Text
+                        accessibilityRole="link"
+                        style={styles.legalLink}
+                        onPress={() =>
+                          Linking.openURL(
+                            authApi.legalUrl(name, version),
+                          ).catch(() =>
+                            setError('Could not open the document.'),
+                          )
+                        }
+                      >
+                        {link}
+                      </Text>
+                    </View>
+                  ))}
+                </View>
+              ) : (
+                <Text style={styles.legalText}>
+                  Waiting for the legal documents...
+                </Text>
+              )}
+
               <Pressable
                 accessibilityRole="button"
-                disabled={isSubmitting}
+                disabled={isSubmitting || !canSubmit}
                 onPress={submitDetails}
                 style={({ pressed }) => [
                   styles.submitButton,
-                  isSubmitting && styles.disabledButton,
+                  (isSubmitting || !canSubmit) && styles.disabledButton,
                   pressed && !isSubmitting && styles.darkPressed,
                 ]}
               >
@@ -751,6 +845,29 @@ const styles = StyleSheet.create({
   photoImage: {
     width: '100%',
     height: '100%',
+  },
+  legalRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    minHeight: 44,
+  },
+  box: {
+    borderRadius: 5,
+    width: 22,
+    height: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: '#737373',
+  },
+  checkedBox: { backgroundColor: '#171717' },
+  legalText: { color: '#262626', fontSize: 14, flexShrink: 1 },
+  legalLink: {
+    marginLeft: 32,
+    paddingBottom: 12,
+    color: '#262626',
+    textDecorationLine: 'underline',
   },
   submitButton: {
     height: 46,

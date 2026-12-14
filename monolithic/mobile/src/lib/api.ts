@@ -66,7 +66,15 @@ export type AuthTokenResponse = {
   success?: boolean;
 };
 
+export type LegalVersions = {
+  termsVersion: string;
+  privacyNoticeVersion: string;
+};
+
 export const authApi = {
+  legalVersions: () => apiFetch<LegalVersions>('/v1/legal'),
+  legalUrl: (name: 'terms' | 'privacy', version: string) =>
+    `${API_BASE_URL}/v1/legal/${name}?version=${encodeURIComponent(version)}`,
   login: (payload: { email: string; password: string }) =>
     apiFetch<AuthTokenResponse>('/v1/auth/login', {
       method: 'POST',
@@ -78,13 +86,17 @@ export const authApi = {
       method: 'GET',
     }),
 
-  initViewerSignup: (payload: {
-    fullName: string;
-    email: string;
-    phoneno: string;
-    age: number;
-    password: string;
-  }) =>
+  initViewerSignup: (
+    payload: LegalVersions & {
+      termsAccepted: boolean;
+      privacyNoticeAcknowledged: boolean;
+      fullName: string;
+      email: string;
+      phoneno: string;
+      age: number;
+      password: string;
+    },
+  ) =>
     apiFetch<{ message?: string; success?: boolean }>(
       '/v1/auth/register/viewer-init',
       {
