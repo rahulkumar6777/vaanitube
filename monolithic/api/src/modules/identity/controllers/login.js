@@ -30,6 +30,7 @@ export const loginController = async (req, res) => {
             });
 
     } catch (error) {
+        console.error('Error in loginController:', error);
         returnError(res, error)
     }
 }

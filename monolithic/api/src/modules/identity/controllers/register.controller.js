@@ -69,6 +69,7 @@ export const initRegisterCreatorController = async (req, res) => {
         });
 
     } catch (error) {
+        console.error('Error in initRegisterCreatorController:', error);
         returnError(res, error)
     } finally {
         await Promise.allSettled((req.files || []).map(file => fs.unlink(file.path)));

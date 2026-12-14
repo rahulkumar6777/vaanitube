@@ -120,11 +120,6 @@ const userschema = new mongoose.Schema({
     registrationExpiresAt: {
         type: Date
     },
-    developerTerms: {
-        version: String,
-        acceptedAt: Date
-    },
-
     legal: {
         termsAcceptedAt: {
             type: Date,
@@ -173,8 +168,8 @@ userschema.pre("save", async function () {
     }
 })
 
-userschema.methods.checkpassword = async function (oldpassword) {
-    const result = await bcrypt.compare(oldpassword, this.password)
+userschema.methods.checkpassword = async function (oldpassword, hashpassword) {
+    const result = await bcrypt.compare(oldpassword, hashpassword)
     return result;
 }
 
