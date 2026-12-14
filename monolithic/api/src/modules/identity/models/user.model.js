@@ -59,10 +59,6 @@ const userschema = new mongoose.Schema({
             fileId: {
                 type: String,
                 required: true
-            },
-            publicUrl: {
-                type: String,
-                required: true
             }
         }
     ],
@@ -93,13 +89,14 @@ const userschema = new mongoose.Schema({
     //     type: String,
     //     required: true
     // },
-    profilepic: {
-        type: String,
-    },
-    profilefileid: {
-        type: String,
-        default: null
-    },
+    profilepic: [
+        {
+            fileId: {
+                type: String,
+                required: true
+            }
+        }
+    ],
     role: {
         type: String,
         required: true,

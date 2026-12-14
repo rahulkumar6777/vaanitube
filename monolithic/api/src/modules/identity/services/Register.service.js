@@ -7,9 +7,8 @@ import { redisCachingKey } from "../../../utils/cache/rediskeys.js";
 import { transporter } from "../../../utils/mail/transporter.js";
 import { User } from '../models/user.model.js';
 import { getLocationFromIP } from "../../../utils/getLocationFromIP.js";
-import { uploadOnDevload } from "../../../utils/devload/devload.js";
+import { uploadVerificationPhotos, deleteDomainDropFiles } from "../../../utils/domaindrop/drop.js";
 import { creatorVerificationQueue } from "../../../utils/queues/queues.js";
-
 
 
 const generateUsername = (fullName) => {
@@ -54,20 +53,19 @@ const startRegistration = async (req, role) => {
         registrationExpiresAt: new Date(Date.now() + 600000)
     });
 
-    if (role === 'creator') {
-        const files = await uploadOnDevload(req.files);
-        newUser.verificationPhotos = files.map(file => ({
-            fileId: file.fileid,
-            publicUrl: file.publicurl
-        }));
-        newUser.verificationType = verificationType;
-        newUser.verificationValue = verificationValue;
-        newUser.address = address;
-    }
-
+    let photos = [];
     try {
+        if (role === 'creator') {
+            photos = await uploadVerificationPhotos(req.files, newUser._id);
+            newUser.verificationPhotos = photos;
+            newUser.verificationType = verificationType;
+            newUser.verificationValue = verificationValue;
+            newUser.address = address;
+        }
+
         await newUser.save();
     } catch (error) {
+        await deleteDomainDropFiles(photos);
         if (error.code === 11000 && error.keyPattern?.email) return;
         throw error;
     }
@@ -83,7 +81,8 @@ const startRegistration = async (req, role) => {
             text: `Your Registration otp is ${otp}. It expires in 10 minutes.`
         });
     } catch (error) {
-        await User.deleteOne({ _id: newUser._id, status: 'pending' });
+        const result = await User.deleteOne({ _id: newUser._id, status: 'pending' });
+        if (result.deletedCount) await deleteDomainDropFiles(photos);
         throw error;
     }
 };
@@ -91,7 +90,7 @@ const startRegistration = async (req, role) => {
 export const initRegisterViewer = (req) => startRegistration(req, 'viewer');
 
 export const initRegisterCreatorService = async (req) => {
-    if (!req.files || req.files.length < 1 || req.files.length > 2) {
+    if (!Array.isArray(req.files) || req.files.length < 1 || req.files.length > 2) {
         throw new AppError("Upload 1 or 2 verification photos", 400);
     }
 
