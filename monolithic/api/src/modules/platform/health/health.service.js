@@ -4,6 +4,7 @@ import { getRedis } from "../../../config/redis/redis.js";
 import { drop } from "../../../utils/domaindrop/domaindrop.js";
 import { probeDependency } from "./dependency-probe.js";
 import { getHttpMetrics } from "../observability/metrics.service.js";
+import { envs } from "../../../lib/env.js";
 
 const toMB = bytes => Number((bytes / 1024 / 1024).toFixed(2));
 
@@ -25,8 +26,9 @@ export function createHealthService({ redisPing, cacheMs = 5000, timeoutMs = 200
             }
         },
         async storage() {
-            const storage = await drop.storage.get({ signal: AbortSignal.timeout(timeoutMs) });
-            if (!storage?.policy) throw new Error("Invalid storage response");
+
+            const spaces = await drop.spaces.get(envs.DOMAINDROP_SPACE_ID, { signal: AbortSignal.timeout(timeoutMs) });
+            if (!spaces?.id) throw new Error("Invalid storage response");
         }
     };
 
