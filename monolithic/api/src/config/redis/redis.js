@@ -41,3 +41,16 @@ export function getRedis() {
     }
     return redis;
 }
+
+export async function disconnectRedis() {
+    if (!redis) return;
+
+    try {
+        if (redis.status === "ready") {
+            await redis.quit();
+        }
+    } finally {
+        redis.disconnect();
+        redis = undefined;
+    }
+}

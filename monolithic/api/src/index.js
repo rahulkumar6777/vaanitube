@@ -1,6 +1,5 @@
 import express from "express";
 
-
 // create an instance of express
 const app = express();
 
