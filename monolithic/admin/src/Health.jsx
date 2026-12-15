@@ -2,6 +2,12 @@ import { Icon } from './Icon'
 
 const names = { mongodb: 'MongoDB', redis: 'Redis', storage: 'Object storage' }
 const labels = { mongodb: 'Database', redis: 'Session store', storage: 'Media files' }
+const requestTypes = [
+  ['publicApi', 'Public API', '#3574f6'],
+  ['admin', 'Admin', '#8862d8'],
+  ['monitoring', 'Monitoring', '#159b83'],
+  ['other', 'Other', '#99a8be'],
+]
 const outcomes = [
   ['successfulRequests', 'Successful', '2xx', '#3574f6'],
   ['redirects', 'Redirects', '3xx', '#31bb9b'],
@@ -36,6 +42,31 @@ function Stats({ metrics }) {
         </div>
       ))}
     </div>
+  )
+}
+
+function RequestTypes({ counts }) {
+  if (!counts) return null
+  return (
+    <section className="card request-types">
+      <div className="row apart">
+        <h2>Requests by type</h2>
+        <small>Other includes OPTIONS and paths outside the API and health routes.</small>
+      </div>
+      <div className="request-bar" aria-hidden="true">
+        {requestTypes.map(([key, , color]) => (
+          <i key={key} style={{ flexGrow: counts[key], background: color }} />
+        ))}
+      </div>
+      <div className="request-counts">
+        {requestTypes.map(([key, label, color]) => (
+          <div key={key} className="row">
+            <i style={{ background: color }} />{label}
+            <b title={counts[key].toLocaleString()}>{count(counts[key])}</b>
+          </div>
+        ))}
+      </div>
+    </section>
   )
 }
 
@@ -130,6 +161,7 @@ export default function Health({ health, detail }) {
         </svg>
       </section>
       <Stats metrics={metrics} />
+      <RequestTypes counts={metrics.requestsByType} />
       {detail ? (
         <>
           <Services health={health} detail />

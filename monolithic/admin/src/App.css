@@ -121,15 +121,18 @@ nav a[aria-current] { color: #1453c9; background: #e6efff; font-weight: 600 }
 .stat .tile { width: 34px; height: 34px; border-radius: 10px }
 .stat strong { display: block; margin-top: 13px; font-size: clamp(24px, 2.2vw, 34px); line-height: 1.22; letter-spacing: -.7px; overflow-wrap: anywhere }
 .stat small { font-size: .62em; margin-left: 4px; font-weight: 500 }
+.request-types .apart { flex-wrap: wrap; gap: 5px 16px }
+.request-bar { display: flex; height: 8px; margin: 17px 0 14px; border-radius: 5px; overflow: hidden; background: #e8edf5 }
+.request-counts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 4%; font-size: 14px }
 .distribution { display: flex; align-items: center; justify-content: space-evenly; gap: 8%; margin: 32px auto 18px; min-height: 163px }
 .donut { aspect-ratio: 1; width: 40%; max-width: 178px; border-radius: 50%; background: #e8edf5; padding: 3.6%; display: grid; flex-shrink: 0 }
 .donut > div { border-radius: 50%; background: white; display: flex; flex-direction: column; justify-content: center; align-items: center }
 .donut strong { font-size: clamp(18px, 1.8vw, 27px); line-height: 1.3; letter-spacing: -.6px }
 .donut span, .legend small { color: var(--muted); font-size: 12px }
 .legend { flex: 1; display: grid; gap: 17px; font-size: 14px; max-width: 260px }
-.legend .row { gap: 8px; white-space: nowrap }
-.legend i { width: 10px; height: 10px; border-radius: 3px }
-.legend b { margin-left: auto; font-variant-numeric: tabular-nums }
+.legend .row, .request-counts .row { gap: 8px; white-space: nowrap }
+.legend i, .request-counts i { width: 10px; height: 10px; border-radius: 3px }
+.legend b, .request-counts b { margin-left: auto; font-variant-numeric: tabular-nums }
 .services h2 { margin-right: 10px }
 .services > .row { margin-bottom: 10px }
 .service { padding: 15px 0 }
@@ -208,7 +211,7 @@ dd { text-align: right; max-width: 70%; overflow-wrap: anywhere; font-weight: 50
   .art .brand { top: 26px; left: 24px }
 }
 @media (max-width: 860px) {
-  .stats { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .stats, .request-counts { grid-template-columns: repeat(2, minmax(0, 1fr)) }
   .pair { grid-template-columns: 1fr }
   .legend small { display: block }
   .distribution { justify-content: center; margin: 23px auto 5px; min-height: auto }
@@ -275,6 +278,7 @@ dd { text-align: right; max-width: 70%; overflow-wrap: anywhere; font-weight: 50
   .maintenance .actions { justify-content: center }
 }
 @media (max-width: 380px) {
+  .request-counts { grid-template-columns: 1fr }
   .art { padding: 13px }
   .art .brand { font-size: 18px }
   .art-label { font-size: 13px }
