@@ -1,122 +1,264 @@
-import { useState } from 'react'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import heroImg from './assets/hero.png'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { getHealth, getSettings, refreshSession, signOut } from './api'
+import { Brand, Icon } from './Icon'
+import SignIn from './SignIn'
+import Health from './Health'
+import { Features, Maintenance, Shortcuts, ChangeForm } from './Settings'
 import './App.css'
 
-function App() {
-  const [count, setCount] = useState(0)
+const pages = {
+  overview: ['Overview', 'overview'],
+  health: ['System health', 'pulse'],
+  features: ['Feature flags', 'flags'],
+  maintenance: ['Maintenance', 'calendar'],
+}
 
+function currentPage() {
+  const page = window.location.hash.slice(1)
+  return Object.hasOwn(pages, page) ? page : 'overview'
+}
+
+function Dialog({ onClose, children }) {
+  const ref = useRef(null)
+  useEffect(() => {
+    const dialog = ref.current
+    dialog.showModal()
+    return () => dialog.close()
+  }, [])
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.jsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
-
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
+    <dialog ref={ref} aria-labelledby="dialog-title" onCancel={onClose}>
+      <button className="icon-button close" aria-label="Close" onClick={onClose}><Icon name="close" /></button>
+      {children}
+    </dialog>
   )
 }
 
-export default App
+function Workspace({ session, onSession, onHelp, onExit }) {
+  const [page, setPage] = useState(currentPage)
+  const [open, setOpen] = useState(false)
+  const [account, setAccount] = useState(false)
+  const [health, setHealth] = useState(null)
+  const [settings, setSettings] = useState(null)
+  const [change, setChange] = useState(null)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(true)
+  const [leaving, setLeaving] = useState(false)
+  const [success, setSuccess] = useState('')
+  const latest = useRef(0)
+  const title = pages[page][0]
+  const cancelPending = useCallback(() => {
+    latest.current++
+  }, [])
+
+  const load = useCallback(async () => {
+    const id = ++latest.current
+    setBusy(true)
+    try {
+      const [status, config] = await Promise.allSettled([getHealth(session.token), getSettings(session.token)])
+      if (latest.current !== id) return
+      const failures = [status, config].filter(result => result.status === 'rejected').map(result => result.reason)
+      if (failures.some(e => e.status === 403)) return onExit('Administrator access required.')
+      if (failures.some(e => e.status === 401)) {
+        const next = await refreshSession()
+        if (latest.current === id) onSession(next)
+        return
+      }
+      setError(failures[0]?.message || '')
+      setHealth(status.value || null)
+      setSettings(config.value || null)
+    } catch (err) {
+      if (id !== latest.current) return
+      if (err.status === 401 || err.status === 403) onExit('Your session ended. Please sign in again.')
+      else setError(err.message)
+    } finally {
+      if (id === latest.current) setBusy(false)
+    }
+  }, [session, onSession, onExit])
+
+  useEffect(() => {
+    function navigate() {
+      setPage(currentPage())
+      setOpen(false)
+      setAccount(false)
+      setChange(null)
+      window.scrollTo(0, 0)
+    }
+    window.addEventListener('hashchange', navigate)
+    return () => window.removeEventListener('hashchange', navigate)
+  }, [])
+
+  useEffect(() => {
+    document.title = title + ' · VaaniTube Admin'
+    const update = () => {
+      if (!document.hidden) load()
+    }
+    const start = setTimeout(update, 0)
+    const timer = setInterval(update, 30000)
+    document.addEventListener('visibilitychange', update)
+    return () => {
+      cancelPending()
+      clearTimeout(start)
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', update)
+    }
+  }, [load, title, cancelPending])
+
+  useEffect(() => {
+    if (!success) return
+    const timeout = setTimeout(() => setSuccess(''), 4500)
+    return () => clearTimeout(timeout)
+  }, [success])
+
+  async function logout() {
+    setLeaving(true)
+    cancelPending()
+    try {
+      await signOut()
+      onExit('')
+    } catch {
+      setError('Could not confirm sign-out. Check your connection and try again.')
+      setLeaving(false)
+      setBusy(false)
+    }
+    setAccount(false)
+  }
+
+  function saved(result) {
+    setSettings(previous => change.feature
+      ? { ...previous, flags: result }
+      : { ...previous, schedule: { ...result, active: result.maintenanceMode.enabled && Date.parse(result.maintenanceMode.startAt) <= Date.now() } })
+    setSuccess(change.feature ? change.title + (change.enabled ? ' enabled' : ' disabled') : change.enabled ? 'Maintenance window saved' : 'Maintenance window cleared')
+    setChange(null)
+    load()
+  }
+
+  return (
+    <div className="workspace" onKeyDown={event => {
+      if (event.key === 'Escape') setOpen(false)
+    }}>
+      <header className="top">
+        <button className="icon-button hamburger" aria-label="Open menu" onClick={() => setOpen(true)}><Icon name="menu" /></button>
+        <a className="home" href="#overview"><Brand /><span>Admin console</span></a>
+        <div className="row top-actions">
+          <button className="icon-button" onClick={onHelp} aria-label="Help"><Icon name="help" size={22} /></button>
+          <button className="profile" aria-label="Admin account" onClick={() => setAccount(true)}>
+            <Icon name="shield" size={22} />
+          </button>
+        </div>
+      </header>
+      {open && <button className="scrim" aria-label="Close menu" onClick={() => setOpen(false)} />}
+      <aside className={open ? 'open' : ''}>
+        <nav aria-label="Main">
+          {Object.entries(pages).map(([key, [label, icon]]) => (
+            <a key={key} href={'#' + key} aria-current={key === page ? 'page' : undefined}
+              onClick={() => setOpen(false)}><Icon name={icon} />{label}</a>
+          ))}
+        </nav>
+        <button className="signout" onClick={logout} disabled={leaving}><Icon name="logout" />{leaving ? 'Signing out…' : 'Sign out'}</button>
+      </aside>
+      <main className="dashboard">
+        <div className="content">
+          <div className="row apart heading">
+            <h1>{title}</h1>
+            <div className="row">
+              {health && <small>Updated {new Date(health.metrics.timestamp).toLocaleTimeString()}</small>}
+              <button className="secondary" disabled={busy} onClick={load} aria-label="Refresh data">
+                <Icon name="refresh" className={busy ? 'spin' : ''} size={17} /><span>Refresh</span>
+              </button>
+            </div>
+          </div>
+          {error && <div className="notice warning row" role="alert"><Icon name="error" />
+            <span className="expand">{error}</span>
+            <button className="link" onClick={load} disabled={busy}>Retry</button></div>}
+          {!health && !settings && busy && <p role="status" className="loading">Loading platform data…</p>}
+          {(page === 'overview' || page === 'health') && <Health health={health} detail={page === 'health'} />}
+          {settings && page === 'overview' && <Shortcuts settings={settings} />}
+          {settings && page === 'features' && <Features flags={settings.flags} onEdit={setChange} />}
+          {settings && page === 'maintenance' && <Maintenance schedule={settings.schedule} onEdit={setChange} />}
+        </div>
+      </main>
+      {success && <div className="toast row" role="status"><Icon name="check" />{success}</div>}
+      {change && (
+        <Dialog onClose={() => setChange(null)}>
+          <ChangeForm change={change} onSaved={saved} session={session} onSession={onSession}
+            onClose={() => setChange(null)} onReload={() => { setChange(null); load() }} />
+        </Dialog>
+      )}
+      {account && (
+        <Dialog onClose={() => setAccount(false)}>
+          <h2 id="dialog-title">Administrator</h2>
+          <p>Account ID <code>{session.id}</code></p>
+          <p>You may need to sign in again before making changes.</p>
+          <div className="actions"><button className="primary" disabled={leaving} onClick={logout}>Sign out</button></div>
+        </Dialog>
+      )}
+    </div>
+  )
+}
+
+export default function App() {
+  const [session, setSession] = useState(null)
+  const [message, setMessage] = useState('')
+  const [help, setHelp] = useState(false)
+  const [restoring, setRestoring] = useState(() => localStorage.getItem('vaani-admin-session') === 'yes')
+
+  const exit = useCallback(reason => {
+    localStorage.removeItem('vaani-admin-session')
+    document.title = 'Admin console · VaaniTube'
+    setSession(null)
+    setMessage(reason)
+  }, [])
+
+  const enter = useCallback(next => {
+    // Only a hint for page reloads. Access tokens stay in memory.
+    localStorage.setItem('vaani-admin-session', 'yes')
+    setSession(next)
+    setMessage('')
+  }, [])
+
+  useEffect(() => {
+    function signedOut(event) {
+      if (event.key === 'vaani-admin-session' && !event.newValue) exit('')
+    }
+    window.addEventListener('storage', signedOut)
+    return () => window.removeEventListener('storage', signedOut)
+  }, [exit])
+
+  useEffect(() => {
+    if (!restoring) return
+    let active = true
+    refreshSession().then(next => {
+      if (active) enter(next)
+    }).catch(err => {
+      if (active) exit(err.status === 401 ? 'Your session ended. Please sign in again.' : err.message)
+    }).finally(() => {
+      if (active) setRestoring(false)
+    })
+    return () => { active = false }
+  }, [restoring, enter, exit])
+
+  if (restoring) return <div className="loading" role="status">Checking your session…</div>
+  return (
+    <>
+      {session ? <Workspace key={session.id} session={session} onSession={enter} onExit={exit} onHelp={() => setHelp(true)} />
+        : <SignIn onSuccess={enter} message={message} onHelp={() => setHelp(true)} />}
+      {help && (
+        <Dialog onClose={() => setHelp(false)}>
+          <h2 id="dialog-title">{session ? 'Console help' : 'Sign-in help'}</h2>
+          {session ? (
+            <>
+              <p>Health and settings refresh every 30 seconds while this tab is visible. Request counts reset with the API process.</p>
+              <p>Changes need a reason and a password sign-in within the last 15 minutes. If another admin saves first, reload and review the new settings.</p>
+            </>
+          ) : (
+            <>
+              <p>Use the email and password for your existing VaaniTube account. Only active administrators can sign in here.</p>
+              <p>If you need access or your account is suspended, contact the platform owner. After a role change, sign in again.</p>
+            </>
+          )}
+          <div className="actions"><button className="primary" onClick={() => setHelp(false)}>Got it</button></div>
+        </Dialog>
+      )}
+    </>
+  )
+}
