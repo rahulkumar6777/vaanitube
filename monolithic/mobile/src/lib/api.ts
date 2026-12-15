@@ -83,8 +83,10 @@ export const authApi = {
 
   refreshToken: () =>
     apiFetch<AuthTokenResponse>('/v1/auth/refresh/token', {
-      method: 'GET',
+      method: 'POST',
     }),
+
+  logout: () => apiFetch<null>('/v1/auth/logout', { method: 'POST' }),
 
   initViewerSignup: (
     payload: LegalVersions & {

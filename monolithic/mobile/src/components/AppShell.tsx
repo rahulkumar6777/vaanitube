@@ -1,5 +1,5 @@
 ﻿import React from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   Bell,
@@ -36,9 +36,13 @@ type AppShellProps = {
 export function AppShell({ screen, onNavigate }: AppShellProps) {
   const { isAuthenticated, isChecking, logout, user } = useAuth();
 
-  const handleLogout = () => {
-    logout();
-    onNavigate('login');
+  const handleLogout = async () => {
+    try {
+      await logout();
+      onNavigate('login');
+    } catch {
+      Alert.alert('Could not confirm logout', 'Please check your connection and try again.');
+    }
   };
 
   const renderScreen = () => {
