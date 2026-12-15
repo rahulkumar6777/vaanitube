@@ -1,6 +1,6 @@
 import { PlatformSettings } from "./platform-settings.model.js";
 import { DEFAULT_FEATURE_FLAGS } from "../feature-flags/feature-flags.constants.js";
-
+import { DEFAULT_MAINTENANCE_FLAGS } from "../maintenance/maintenance.constants.js";
 
 const SETTINGS_ID = "platform";
 const QUERY_TIMEOUT_MS = 2500;
@@ -22,6 +22,24 @@ export async function initializePlatformSettings() {
             },
             {
                 upsert: true,
+                runValidators: true
+            }
+        ).maxTimeMS(QUERY_TIMEOUT_MS);
+
+
+        await PlatformSettings.updateOne(
+            {
+                _id: SETTINGS_ID,
+                maintenanceMode: { $exists: false }
+            },
+            {
+                $set: {
+                    maintenanceMode: {
+                        ...DEFAULT_MAINTENANCE_FLAGS
+                    }
+                }
+            },
+            {
                 runValidators: true
             }
         ).maxTimeMS(QUERY_TIMEOUT_MS);

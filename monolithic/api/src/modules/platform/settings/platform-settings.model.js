@@ -21,6 +21,48 @@ const featureFlagsSchema = new mongoose.Schema(
     }
 );
 
+const maintenanceModeSchema = new mongoose.Schema({
+    enabled: {
+        type: Boolean,
+        required: false
+    },
+    mode: {
+        type: String,
+        enum: ["full", "read-only"],
+        required: false
+    },
+    startAt: {
+        type: Date,
+        required: false,
+    },
+    endAt: {
+        type: Date,
+        required: false,
+    },
+    message: {
+        type: String,
+        required: false,
+        maxlength: 300,
+    },
+    reason: {
+        type: String,
+        required: false,
+        maxlength: 500,
+    },
+    updateBy: {
+        type: String,
+        required: false,
+    },
+    updateAt: {
+        type: Date,
+        required: false,
+    }
+
+}, {
+    _id: false,
+    strict: "throw"
+});
+
 const platformSettingsSchema = new mongoose.Schema(
     {
         _id: {
@@ -30,6 +72,11 @@ const platformSettingsSchema = new mongoose.Schema(
 
         features: {
             type: featureFlagsSchema,
+            default: () => ({})
+        },
+
+        maintenanceMode: {
+            type: maintenanceModeSchema,
             default: () => ({})
         },
 
