@@ -16,9 +16,17 @@ const metrics = {
     maximumDurationMs: 0
 };
 
-export function startRequest() {
+const requestsByType = {
+    publicApi: 0,
+    admin: 0,
+    monitoring: 0,
+    other: 0
+};
+
+export function startRequest(type = "other") {
     metrics.totalRequests++;
     metrics.activeRequests++;
+    requestsByType[type]++;
 
     return performance.now();
 }
@@ -68,6 +76,7 @@ export function getHttpMetrics() {
 
     return {
         ...metrics,
+        requestsByType: { ...requestsByType },
         averageResponseTimeMs: completed ? Number((metrics.totalDurationMs / completed).toFixed(2)) : 0,
         serverErrorRate: completed ? Number((metrics.serverErrors / completed * 100).toFixed(2)) : 0,
         uptimeSeconds: Math.floor(process.uptime()),
