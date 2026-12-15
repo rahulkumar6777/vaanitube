@@ -31,7 +31,7 @@ export const loginController = async (req, res) => {
 
     } catch (error) {
         if (returnDependencyError(res, error)) return;
-        console.error('Error in loginController:', error);
+        if (!error.status || error.status >= 500) console.error('Error in loginController:', error.name);
         returnError(res, error)
     }
 }

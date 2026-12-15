@@ -10,7 +10,7 @@ const rotateSession = `
     if not data then return 401 end
     local session = cjson.decode(data)
     local now = tonumber(ARGV[4])
-    if session.expiresAt <= now then
+    if session.expiresAt <= now or session.expiresAt ~= tonumber(ARGV[5]) then
         redis.call('HDEL', KEYS[1], ARGV[1])
         return 401
     end
@@ -39,13 +39,14 @@ export const refreshTokenService = async (refreshToken) => {
         throw new AppError('Invalid session', 401);
     }
 
-    if (user.role === 'admin' && role !== 'admin') {
-        throw new AppError('Sign in again to use admin access', 401);
+    if (user.role !== role) {
+        await redis.hdel(key, sid);
+        throw new AppError('Account role changed. Sign in again.', 401);
     }
 
     const tokens = issueTokens(_id, user.role, sid, exp);
     const status = await redis.eval(rotateSession, 1, key, sid,
-        hashToken(refreshToken), hashToken(tokens.RefreshToken), Math.floor(Date.now() / 1000));
+        hashToken(refreshToken), hashToken(tokens.RefreshToken), Math.floor(Date.now() / 1000), exp);
 
     if (status === 409) throw new AppError('Session already refreshed', 409);
     if (status !== 200) throw new AppError('Invalid session', 401);

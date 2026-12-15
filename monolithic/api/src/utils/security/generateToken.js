@@ -17,17 +17,27 @@ const getExpiry = (value, maximum) => {
 
 const accessLifetime = getExpiry(envs.ACCESS_TOKEN_EXPIRY, 15 * 60);
 const refreshLifetime = getExpiry(envs.REFRESH_TOKEN_EXPIRY, SESSION_TTL_SECONDS);
+const adminAccessLifetime = Math.min(accessLifetime, 5 * 60);
+const adminSessionLifetime = Math.min(refreshLifetime, 8 * 60 * 60);
+const accessKey = crypto.createSecretKey(Buffer.from(envs.ACCESS_TOKEN_SECRET));
+const refreshKey = crypto.createSecretKey(Buffer.from(envs.REFRESH_TOKEN_SECRET));
 const options = { issuer: 'vaanitube', audience: 'vaanitube-api' };
 
 export const hashToken = (token) => crypto.createHash('sha256').update(token).digest('hex');
 
 export const verifyToken = (token, type) => {
-    const secret = type === 'access' ? envs.ACCESS_TOKEN_SECRET : envs.REFRESH_TOKEN_SECRET;
+    const secret = type === 'access' ? accessKey : refreshKey;
     try {
         const payload = jwt.verify(token, secret, { ...options, algorithms: ['HS256'] });
-        if (payload.type !== type || !Number.isInteger(payload.exp) ||
-            typeof payload.sid !== 'string' || typeof payload.jti !== 'string' ||
-            !/^[a-f0-9]{24}$/.test(payload._id)) {
+        if (payload.type !== type || !Number.isInteger(payload.exp) || !Number.isInteger(payload.iat) ||
+            payload.iat >= payload.exp || payload.iat > Math.floor(Date.now() / 1000) + 5 ||
+            typeof payload.sid !== 'string' || !payload.sid || typeof payload.jti !== 'string' || !payload.jti ||
+            !['viewer', 'creator', 'admin'].includes(payload.role) ||
+            typeof payload._id !== 'string' || !/^[a-f0-9]{24}$/.test(payload._id)) {
+            throw new Error();
+        }
+        if (payload.role === 'admin' && payload.exp - payload.iat >
+            (type === 'access' ? adminAccessLifetime : adminSessionLifetime)) {
             throw new Error();
         }
         return payload;
@@ -38,14 +48,15 @@ export const verifyToken = (token, type) => {
 
 export const issueTokens = (userId, role, sid, expiresAt) => {
     const now = Math.floor(Date.now() / 1000);
+    const lifetime = role === 'admin' ? adminAccessLifetime : accessLifetime;
     const payload = { _id: String(userId), role, sid, iat: now };
     return {
         AccessToken: jwt.sign({
-            ...payload, type: 'access', exp: Math.min(now + accessLifetime, expiresAt)
-        }, envs.ACCESS_TOKEN_SECRET, { ...options, jwtid: crypto.randomUUID() }),
+            ...payload, type: 'access', exp: Math.min(now + lifetime, expiresAt)
+        }, accessKey, { ...options, jwtid: crypto.randomUUID() }),
         RefreshToken: jwt.sign({
             ...payload, type: 'refresh', exp: expiresAt
-        }, envs.REFRESH_TOKEN_SECRET, { ...options, jwtid: crypto.randomUUID() }),
+        }, refreshKey, { ...options, jwtid: crypto.randomUUID() }),
         expiresAt
     };
 };
@@ -69,7 +80,8 @@ const createSession = `
 
 export const generateToken = async (userId, role) => {
     const sid = crypto.randomUUID();
-    const expiresAt = Math.floor(Date.now() / 1000) + refreshLifetime;
+    const lifetime = role === 'admin' ? adminSessionLifetime : refreshLifetime;
+    const expiresAt = Math.floor(Date.now() / 1000) + lifetime;
     const tokens = issueTokens(userId, role, sid, expiresAt);
     const session = {
         hashedToken: hashToken(tokens.RefreshToken),
@@ -78,7 +90,7 @@ export const generateToken = async (userId, role) => {
     };
 
     await getRedis().eval(createSession, 1, redisCachingKey.Sessions(userId),
-        sid, JSON.stringify(session), MAX_SESSIONS_PER_USER, refreshLifetime);
+        sid, JSON.stringify(session), MAX_SESSIONS_PER_USER, lifetime);
 
     return tokens;
 };

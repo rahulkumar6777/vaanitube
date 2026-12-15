@@ -6,20 +6,21 @@ const dummyHash = bcrypt.hashSync('invalid credentials', 10);
 
 export const loginService = async (req) => {
     const { email, password } = req.body;
-    const user = await User.findOne({ email }).select('+password');
+    const user = await User.findOne({ email })
+        .select('role status suspendedAt deletedAt +password').maxTimeMS(2500);
 
     const valid = user
         ? await user.checkpassword(password, user.password)
         : await bcrypt.compare(password, dummyHash);
-    if (!user || !valid) {
+    if (!user || !valid || user.suspendedAt || user.deletedAt) {
         throw new AppError('Invalid Credentials', 401);
     }
 
-    if (user.role === 'creator' && user.status !== 'active') {
+    if (user.role === 'creator' && ['pending', 'inactive'].includes(user.status)) {
         throw new AppError('Your creator account is pending review.', 403);
     }
 
-    if (user.role === 'admin' && (user.status !== 'active' || user.suspendedAt || user.deletedAt)) {
+    if (user.status !== 'active') {
         throw new AppError('Invalid Credentials', 401);
     }
 

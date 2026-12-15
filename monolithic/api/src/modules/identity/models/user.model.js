@@ -159,7 +159,7 @@ userschema.index(
 
 userschema.statics.findActiveAccount = function (_id) {
     return this.findOne({ _id, status: 'active', suspendedAt: null, deletedAt: null })
-        .select('role').lean();
+        .select('role').maxTimeMS(2500).lean();
 };
 
 userschema.pre("save", async function () {

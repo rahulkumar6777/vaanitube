@@ -10,25 +10,27 @@ export const verifyJwt = async (req, res, next) => {
         const accessToken = /^Bearer ([^\s]+)$/i.exec(req.headers.authorization)?.[1];
         const payload = verifyToken(accessToken, 'access');
         const key = redisCachingKey.Sessions(payload._id);
-        const session = await getRedis().hget(key, payload.sid);
-        const expiresAt = session && JSON.parse(session)?.expiresAt;
+        const redis = getRedis();
+        const session = JSON.parse(await redis.hget(key, payload.sid));
 
-        if (!Number.isFinite(expiresAt) || expiresAt <= Date.now() / 1000) {
+        if (!Number.isSafeInteger(session?.expiresAt) || session.expiresAt <= Date.now() / 1000 ||
+            !Number.isSafeInteger(session.createdAt) || session.createdAt > Date.now() + 5000) {
             throw new AppError('Invalid session', 401);
         }
 
         const user = await User.findActiveAccount(payload._id);
         if (!user) {
-            await getRedis().del(key);
+            await redis.del(key);
             throw new AppError('Invalid session', 401);
         }
 
-        // A session issued before promotion must not inherit admin access.
-        if (user.role === 'admin' && payload.role !== 'admin') {
-            throw new AppError('Sign in again to use admin access', 401);
+        // A session issued before a role change must not inherit new permissions.
+        if (user.role !== payload.role) {
+            await redis.hdel(key, payload.sid);
+            throw new AppError('Account role changed. Sign in again.', payload.role === 'admin' ? 403 : 401);
         }
 
-        req.user = { ...payload, role: user.role };
+        req.user = { ...payload, role: user.role, sessionCreatedAt: session.createdAt };
         next();
     } catch (error) {
         returnError(res, error);
