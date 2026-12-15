@@ -1,4 +1,4 @@
-import { getFeatureFlags } from "./feature-flag.service.js";
+import { getCachedFeatureFlags } from "./feature-flag.service.js";
 import { FEATURE_KEYS } from "./feature-flags.constants.js";
 import { recordFeatureDisabled } from "../observability/metrics.service.js";
 import { returnDependencyError } from "../../../utils/errors/errorHandler.js";
@@ -13,7 +13,7 @@ export function featureGate(...features) {
 
     return async (req, res, next) => {
         try {
-            const settings = await getFeatureFlags();
+            const settings = await getCachedFeatureFlags();
             if (features.some(feature => settings.features[feature] !== true)) {
                 recordFeatureDisabled();
                 return res.status(503).json({

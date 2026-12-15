@@ -7,6 +7,20 @@ import { FEATURE_KEYS } from "./feature-flags.constants.js";
 const CACHE_KEY = `vaanitube:${process.env.NODE_ENV || "development"}:feature-flags:v1`;
 const CACHE_TTL = 5;
 
+// A slow MongoDB read must not overwrite a newer admin change in Redis.
+const cacheIfCurrent = `
+    local current = redis.call('GET', KEYS[1])
+    if current then
+        local ok, cached = pcall(cjson.decode, current)
+        if ok and type(cached) == 'table' and type(cached.version) == 'number'
+            and cached.version > tonumber(ARGV[1]) then
+            return current
+        end
+    end
+    redis.call('SET', KEYS[1], ARGV[2], 'EX', ARGV[3])
+    return nil
+`;
+
 export async function getFeatureFlags() {
     const settings = await getPlatformSettings();
 
@@ -16,44 +30,46 @@ export async function getFeatureFlags() {
     };
 }
 
+function parseCachedFlags(cached) {
+    if (!cached) return null;
+    const parsed = JSON.parse(cached);
+    if (Number.isSafeInteger(parsed?.version) && parsed.version >= 0 && FEATURE_KEYS.every(key =>
+        typeof parsed.features?.[key] === "boolean")) {
+        return parsed;
+    }
+    return null;
+}
+
+async function cacheFeatureFlags({ features, version }) {
+    try {
+        const redis = getRedis();
+
+        if (redis.status === "ready") {
+            const newer = await redis.eval(cacheIfCurrent, 1, CACHE_KEY, version,
+                JSON.stringify({ features, version }), CACHE_TTL);
+            if (newer) return parseCachedFlags(newer) || { features, version };
+        }
+    } catch {
+        // Cache is optional
+    }
+
+    return { features, version };
+}
+
 export async function getCachedFeatureFlags() {
     try {
         const redis = getRedis();
 
         if (redis.status === "ready") {
-            const cached = await redis.get(CACHE_KEY);
-
-            if (cached) {
-                const parsed = JSON.parse(cached);
-
-                if (Number.isSafeInteger(parsed.version) && parsed.version >= 0 && FEATURE_KEYS.every(key =>
-                    typeof parsed.features?.[key] === "boolean")) {
-                    return parsed;
-                }
-            }
+            const cached = parseCachedFlags(await redis.get(CACHE_KEY));
+            if (cached) return cached;
         }
     } catch {
         // Fall back to MongoDB
     }
 
     const settings = await getFeatureFlags();
-
-    try {
-        const redis = getRedis();
-
-        if (redis.status === "ready") {
-            await redis.set(
-                CACHE_KEY,
-                JSON.stringify(settings),
-                "EX",
-                CACHE_TTL
-            );
-        }
-    } catch {
-        // Cache is optional
-    }
-
-    return settings;
+    return cacheFeatureFlags(settings);
 }
 
 export async function updateFeatureFlag(input, actorId) {
@@ -100,14 +116,7 @@ export async function updateFeatureFlag(input, actorId) {
         return null;
     }
 
-    try {
-        const redis = getRedis();
-
-        if (redis.status === "ready") {
-            await redis.del(CACHE_KEY);
-        }
-    } catch {
-    }
+    await cacheFeatureFlags(settings);
 
     return {
         features: settings.features,

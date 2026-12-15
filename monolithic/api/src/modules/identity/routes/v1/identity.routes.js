@@ -28,7 +28,6 @@ router.post('/register/creator-init', authLimit('upload', 6, 600), requireDepend
 // verify register
 router.post('/register/verify', verifyRegisterViewerValidator, verifyRegisterController);
 
-
 router.post(
     '/login',
     requireAccountDependencies,
