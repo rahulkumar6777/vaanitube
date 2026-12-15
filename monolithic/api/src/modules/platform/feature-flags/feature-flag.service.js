@@ -1,7 +1,7 @@
 import { getRedis } from "../../../config/redis/redis.js";
 import { PlatformSettings } from "../settings/platform-settings.model.js";
 import { getPlatformSettings } from "../settings/platform-settings.service.js";
-import { validateFeatureUpdate } from "../settings/platform-settings.validator.js";
+import { validateFeatureUpdate } from "./feature-falg.validator.js";
 import { FEATURE_KEYS } from "./feature-flags.constants.js";
 
 const CACHE_KEY = `vaanitube:${process.env.NODE_ENV || "development"}:feature-flags:v1`;

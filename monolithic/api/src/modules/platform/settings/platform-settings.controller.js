@@ -1,5 +1,7 @@
+import { validateFeatureUpdate } from "../feature-flags/feature-falg.validator.js";
 import { getFeatureFlags, updateFeatureFlag } from "../feature-flags/feature-flag.service.js";
-import { validateFeatureUpdate } from "./platform-settings.validator.js";
+import { getMaintenanceSettings, isMaintenanceActive, updateMaintenanceFlag } from "../maintenance/maintenance.service.js";
+import { validateMaintenanceUpdate } from '../maintenance/maintenance.validator.js';
 
 export function createPlatformSettingsController({ getActorId }) {
     return {
@@ -33,7 +35,7 @@ export function createPlatformSettingsController({ getActorId }) {
                     return res.status(401).json({
                         success: false,
                         code: "AUTHENTICATION_REQUIRED",
-                        message: "Authentication is required to update features."
+                        message: "Authentication is required to update maintenance."
                     });
                 }
 
@@ -57,6 +59,69 @@ export function createPlatformSettingsController({ getActorId }) {
             } catch (error) {
                 next(error);
             }
-        }
+        },
+
+        async getMaintenance(req, res, next) {
+            try {
+                const settings = await getMaintenanceSettings();
+
+                res.set("Cache-Control", "no-store");
+                return res.status(200).json({
+                    success: true,
+                    data: {
+                        ...settings,
+                        active: isMaintenanceActive(settings.maintenanceMode)
+                    }
+                });
+
+            } catch (error) {
+                next(error);
+            }
+        },
+
+        async updateMaintenance(req, res, next) {
+            try {
+
+                // here i validate input
+                try {
+                    validateMaintenanceUpdate(req.body);
+                } catch (error) {
+                    return res.status(400).json({
+                        success: false,
+                        code: "INVALID_CONFIGURATION",
+                        message: error.message
+                    });
+                }
+
+                const actorId = getActorId(req);
+                if (!actorId) {
+                    return res.status(401).json({
+                        success: false,
+                        code: "AUTHENTICATION_REQUIRED",
+                        message: "Authentication is required to update features."
+                    });
+                }
+
+                const settings = await updateMaintenanceFlag(req.body, actorId);
+
+                if (!settings) {
+                    return res.status(409).json({
+                        success: false,
+                        code: "VERSION_CONFLICT",
+                        message:
+                            "Settings changed. Refresh before saving."
+                    });
+                }
+
+                return res.status(200).json({
+                    success: true,
+                    message: "Maintenance updated successfully.",
+                    data: settings
+                });
+
+            } catch (error) {
+                next(error);
+            }
+        },
     };
 }
