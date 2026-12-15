@@ -26,9 +26,13 @@ export function AppShell() {
   const { isAuthenticated, isChecking, logout, user } = useAuth();
   const navigate = useNavigate();
 
-  const handleLogout = () => {
-    logout();
-    navigate("/login");
+  const handleLogout = async () => {
+    try {
+      await logout();
+      navigate("/login");
+    } catch {
+      window.alert("Could not confirm logout. Please check your connection and try again.");
+    }
   };
 
   return (

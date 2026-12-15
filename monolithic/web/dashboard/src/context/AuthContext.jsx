@@ -83,7 +83,11 @@ export function AuthProvider({ children }) {
       return undefined;
     }
 
-    const delayMs = Math.max(expiryMs - Date.now() - REFRESH_BEFORE_EXPIRY_MS, 0);
+    // The last access token can expire at the same time as the refresh cookie.
+    const remainingMs = expiryMs - Date.now();
+    const delayMs = remainingMs > REFRESH_BEFORE_EXPIRY_MS
+      ? remainingMs - REFRESH_BEFORE_EXPIRY_MS
+      : Math.max(remainingMs, 1000);
     const refreshTimer = window.setTimeout(async () => {
       try {
         await refreshAccessToken();
@@ -117,7 +121,10 @@ export function AuthProvider({ children }) {
     }
   }, [clearSession]);
 
-  const logout = useCallback(() => {
+  const logout = useCallback(async () => {
+    await authApi.logout();
+    // Let any pending refresh settle before clearing the local session.
+    await inFlightRefreshPromise?.catch(() => null);
     clearSession();
   }, [clearSession]);
 

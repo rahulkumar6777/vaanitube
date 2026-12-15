@@ -53,8 +53,10 @@ export const authApi = {
 
   refreshToken: () =>
     apiFetch("/v1/auth/refresh/token", {
-      method: "GET",
+      method: "POST",
     }),
+
+  logout: () => apiFetch("/v1/auth/logout", { method: "POST" }),
 
   initViewerSignup: (payload) =>
     apiFetch("/v1/auth/register/viewer-init", {
