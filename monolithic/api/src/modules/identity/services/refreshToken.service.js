@@ -29,7 +29,7 @@ const rotateSession = `
 `;
 
 export const refreshTokenService = async (refreshToken) => {
-    const { _id, sid, exp } = verifyToken(refreshToken, 'refresh');
+    const { _id, sid, exp, role } = verifyToken(refreshToken, 'refresh');
     const user = await User.findActiveAccount(_id);
     const redis = getRedis();
     const key = redisCachingKey.Sessions(_id);
@@ -37,6 +37,10 @@ export const refreshTokenService = async (refreshToken) => {
     if (!user) {
         await redis.del(key);
         throw new AppError('Invalid session', 401);
+    }
+
+    if (user.role === 'admin' && role !== 'admin') {
+        throw new AppError('Sign in again to use admin access', 401);
     }
 
     const tokens = issueTokens(_id, user.role, sid, exp);

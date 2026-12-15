@@ -5,6 +5,7 @@
   "main": "index.js",
   "scripts": {
     "test": "node --test",
+    "make-admin": "node ./scripts/make-admin.js",
     "dev": "nodemon ./src/server.js",
     "start": "node ./src/server.js"
   },

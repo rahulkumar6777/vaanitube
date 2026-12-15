@@ -11,8 +11,9 @@ export const verifyJwt = async (req, res, next) => {
         const payload = verifyToken(accessToken, 'access');
         const key = redisCachingKey.Sessions(payload._id);
         const session = await getRedis().hget(key, payload.sid);
+        const expiresAt = session && JSON.parse(session)?.expiresAt;
 
-        if (!session || JSON.parse(session).expiresAt <= Date.now() / 1000) {
+        if (!Number.isFinite(expiresAt) || expiresAt <= Date.now() / 1000) {
             throw new AppError('Invalid session', 401);
         }
 
@@ -20,6 +21,11 @@ export const verifyJwt = async (req, res, next) => {
         if (!user) {
             await getRedis().del(key);
             throw new AppError('Invalid session', 401);
+        }
+
+        // A session issued before promotion must not inherit admin access.
+        if (user.role === 'admin' && payload.role !== 'admin') {
+            throw new AppError('Sign in again to use admin access', 401);
         }
 
         req.user = { ...payload, role: user.role };

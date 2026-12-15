@@ -14,6 +14,6 @@ const platformSettingsOptions = {
 };
 
 export const corsOption = (req, callback) => {
-    const isPlatformSettingsRoute = /^\/api\/v1\/admin\/platform(?:\/|$)/i.test(req.path);
+    const isPlatformSettingsRoute = /^\/api\/v1\/admin\/(?:platform|health)(?:\/|$)/i.test(req.path);
     callback(null, isPlatformSettingsRoute ? platformSettingsOptions : frontendOptions);
 };

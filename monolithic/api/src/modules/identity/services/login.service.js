@@ -19,5 +19,9 @@ export const loginService = async (req) => {
         throw new AppError('Your creator account is pending review.', 403);
     }
 
+    if (user.role === 'admin' && (user.status !== 'active' || user.suspendedAt || user.deletedAt)) {
+        throw new AppError('Invalid Credentials', 401);
+    }
+
     return user;
 }

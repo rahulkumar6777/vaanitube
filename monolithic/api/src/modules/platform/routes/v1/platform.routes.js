@@ -12,6 +12,6 @@ export function createPlatformRouter({ mutationGuards = [], getActorId }) {
     router.get("/features", requireMongo, controller.getFeatures);
     router.patch("/features", ...mutationGuards, requireMongo, controller.updateFeature);
     router.get('/maintenances', requireMongo, controller.getMaintenance);
-    router.get('/maintenances', ...mutationGuards, requireMongo, controller.updateMaintenance);
+    router.patch('/maintenances', ...mutationGuards, requireMongo, controller.updateMaintenance);
     return router;
 }

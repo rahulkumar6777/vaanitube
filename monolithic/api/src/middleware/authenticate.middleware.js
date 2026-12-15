@@ -1,3 +1,5 @@
+import { verifyJwt } from './verifyJwt.middleware.js';
+
 export const authenticate = (req, res, next) => {
-    next();
+    return verifyJwt(req, res, next);
 };
