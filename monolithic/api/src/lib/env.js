@@ -26,6 +26,8 @@ if (process.env.ACCESS_TOKEN_SECRET === process.env.REFRESH_TOKEN_SECRET ||
     throw new Error('Use separate token secrets of at least 32 bytes each');
 }
 
+const adminOrigin = process.env.ADMIN_URI || (process.env.NODE_ENV === "production" ? null : "http://localhost:5174");
+
 export const envs = {
     PORT: process.env.PORT,
     NODE_ENV: process.env.NODE_ENV,
@@ -44,9 +46,10 @@ export const envs = {
     ACCESS_TOKEN_SECRET: process.env.ACCESS_TOKEN_SECRET,
     ACCESS_TOKEN_EXPIRY: process.env.ACCESS_TOKEN_EXPIRY,
     FRONTEND_URI: process.env.FRONTEND_URI,
+    ADMIN_URI: adminOrigin,
     RAZORPAY_KEY_ID: process.env.RAZORPAY_KEY_ID,
     RAZORPAY_KEY_SECRET: process.env.RAZORPAY_KEY_SECRET,
     DOMAINDROP_SPACE_ID: process.env.DOMAINDROP_SPACE_ID,
     DOMAINDROP_API_KEY: process.env.DOMAINDROP_API_KEY,
-    CSRF_ALLOWED_ORIGINS: process.env.CSRF_ALLOWED_ORIGINS.split(',').map(origin => origin.trim())
+    CSRF_ALLOWED_ORIGINS: [...process.env.CSRF_ALLOWED_ORIGINS.split(',').map(origin => origin.trim()), adminOrigin].filter(Boolean)
 }

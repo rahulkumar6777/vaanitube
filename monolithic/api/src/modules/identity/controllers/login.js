@@ -18,7 +18,7 @@ export const loginController = async (req, res) => {
 
         const user = await loginService(req);
 
-        const { AccessToken, RefreshToken, expiresAt } = await generateToken(user._id, user.role);
+        const { AccessToken, RefreshToken, expiresAt } = await generateToken(user._id, user.role, 'user');
 
         return res
             .cookie('RefreshToken', RefreshToken, getRefreshTokenOptions(expiresAt))

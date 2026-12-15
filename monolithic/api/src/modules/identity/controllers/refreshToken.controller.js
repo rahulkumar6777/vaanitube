@@ -7,7 +7,7 @@ import { verifyToken } from "../../../utils/security/generateToken.js";
 
 export const refreshTokenController = async (req, res) => {
     try {
-        const result = await refreshTokenService(req.cookies?.RefreshToken);
+        const result = await refreshTokenService(req.cookies?.RefreshToken, 'user');
 
         return res
             .cookie('RefreshToken', result.RefreshToken, getRefreshTokenOptions(result.expiresAt))
@@ -20,7 +20,7 @@ export const refreshTokenController = async (req, res) => {
 
 export const logoutController = async (req, res) => {
     try {
-        const { _id, sid } = verifyToken(req.cookies?.RefreshToken, 'refresh');
+        const { _id, sid } = verifyToken(req.cookies?.RefreshToken, 'refresh', 'user');
         await getRedis().hdel(redisCachingKey.Sessions(_id), sid);
         return res.clearCookie('RefreshToken', getClearRefreshTokenOptions()).sendStatus(204);
     } catch (error) {

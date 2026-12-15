@@ -5,15 +5,16 @@ import { User } from '../modules/identity/models/user.model.js';
 import { AppError } from '../utils/errors/AppError.js';
 import { returnError } from '../utils/errors/errorHandler.js';
 
-export const verifyJwt = async (req, res, next) => {
+export const verifyJwt = async (req, res, next, scope = 'user') => {
     try {
         const accessToken = /^Bearer ([^\s]+)$/i.exec(req.headers.authorization)?.[1];
-        const payload = verifyToken(accessToken, 'access');
+        const payload = verifyToken(accessToken, 'access', scope);
         const key = redisCachingKey.Sessions(payload._id);
         const redis = getRedis();
         const session = JSON.parse(await redis.hget(key, payload.sid));
 
-        if (!Number.isSafeInteger(session?.expiresAt) || session.expiresAt <= Date.now() / 1000 ||
+        if (session?.scope !== payload.scope ||
+            !Number.isSafeInteger(session.expiresAt) || session.expiresAt <= Date.now() / 1000 ||
             !Number.isSafeInteger(session.createdAt) || session.createdAt > Date.now() + 5000) {
             throw new AppError('Invalid session', 401);
         }

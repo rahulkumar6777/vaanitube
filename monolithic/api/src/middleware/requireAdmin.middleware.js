@@ -2,7 +2,7 @@ const RECENT_LOGIN_MS = 15 * 60 * 1000;
 
 export const requireAdmin = (req, res, next) => {
     res.set('Cache-Control', 'no-store');
-    if (req.user?.role !== 'admin') {
+    if (req.user?.role !== 'admin' || req.user.scope !== 'admin') {
         return res.status(403).json({ message: 'Administrator access required' });
     }
 

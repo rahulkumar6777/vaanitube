@@ -25,14 +25,18 @@ const options = { issuer: 'vaanitube', audience: 'vaanitube-api' };
 
 export const hashToken = (token) => crypto.createHash('sha256').update(token).digest('hex');
 
-export const verifyToken = (token, type) => {
+const isValidScope = (scope, role) => scope === 'user' || (scope === 'admin' && role === 'admin');
+
+export const verifyToken = (token, type, expectedScope = 'user') => {
     const secret = type === 'access' ? accessKey : refreshKey;
+    let payload;
     try {
-        const payload = jwt.verify(token, secret, { ...options, algorithms: ['HS256'] });
+        payload = jwt.verify(token, secret, { ...options, algorithms: ['HS256'] });
         if (payload.type !== type || !Number.isInteger(payload.exp) || !Number.isInteger(payload.iat) ||
             payload.iat >= payload.exp || payload.iat > Math.floor(Date.now() / 1000) + 5 ||
             typeof payload.sid !== 'string' || !payload.sid || typeof payload.jti !== 'string' || !payload.jti ||
             !['viewer', 'creator', 'admin'].includes(payload.role) ||
+            !isValidScope(payload.scope, payload.role) ||
             typeof payload._id !== 'string' || !/^[a-f0-9]{24}$/.test(payload._id)) {
             throw new Error();
         }
@@ -40,16 +44,22 @@ export const verifyToken = (token, type) => {
             (type === 'access' ? adminAccessLifetime : adminSessionLifetime)) {
             throw new Error();
         }
-        return payload;
     } catch {
         throw new AppError('Invalid or expired token', 401);
     }
+    if (payload.scope !== expectedScope) {
+        throw new AppError('Token is not valid for this application', 403);
+    }
+    return payload;
 };
 
-export const issueTokens = (userId, role, sid, expiresAt) => {
+export const issueTokens = (userId, role, sid, expiresAt, scope) => {
+    if (!isValidScope(scope, role)) {
+        throw new AppError('Invalid session scope', 403);
+    }
     const now = Math.floor(Date.now() / 1000);
     const lifetime = role === 'admin' ? adminAccessLifetime : accessLifetime;
-    const payload = { _id: String(userId), role, sid, iat: now };
+    const payload = { _id: String(userId), role, scope, sid, iat: now };
     return {
         AccessToken: jwt.sign({
             ...payload, type: 'access', exp: Math.min(now + lifetime, expiresAt)
@@ -78,12 +88,13 @@ const createSession = `
     redis.call('EXPIRE', KEYS[1], ARGV[4])
 `;
 
-export const generateToken = async (userId, role) => {
+export const generateToken = async (userId, role, scope) => {
     const sid = crypto.randomUUID();
     const lifetime = role === 'admin' ? adminSessionLifetime : refreshLifetime;
     const expiresAt = Math.floor(Date.now() / 1000) + lifetime;
-    const tokens = issueTokens(userId, role, sid, expiresAt);
+    const tokens = issueTokens(userId, role, sid, expiresAt, scope);
     const session = {
+        scope,
         hashedToken: hashToken(tokens.RefreshToken),
         createdAt: Date.now(),
         expiresAt
