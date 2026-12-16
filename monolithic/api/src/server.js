@@ -6,9 +6,17 @@ import { healthService } from "./modules/platform/health/health.service.js";
 import { createHealthRouter } from "./modules/platform/health/health.routes.js";
 import { initializePlatformSettings } from "./modules/platform/settings/platform-settings.service.js";
 import { returnError } from "./utils/errors/errorHandler.js";
+import { requestContext } from "./middleware/requestContext.middleware.js";
+
+
+
+app.use(requestContext)
+
 
 // this is the health check endpoint
 app.use("/health", createHealthRouter(healthService));
+
+
 
 // routers
 import router from "./router/index.js";
