@@ -157,6 +157,54 @@ dd { text-align: right; max-width: 70%; overflow-wrap: anywhere; font-weight: 50
 .probe { color: var(--muted); margin: 10px 0 0 52px; display: flex; gap: 6px 26px; flex-wrap: wrap; font-size: 13px }
 .probe b { color: #41516d; font-weight: 500 }
 
+/* Activity and legal documents */
+dialog.wide { width: min(760px, calc(100% - 28px)); overflow-wrap: anywhere }
+.document-header h2, .document-header small, .toast { overflow-wrap: anywhere }
+.activity-filters, .document-card { display: grid; gap: 18px }
+.filter-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; align-items: end }
+.filter-fields label, .publication-fields label { min-width: 0 }
+.filter-fields input, .filter-fields select { padding: 10px; height: 44px; font-size: 14px }
+.filter-fields .secondary { min-height: 44px; justify-self: end }
+.filter-actions { gap: 22px }
+.filter-actions small { margin-right: auto }
+.paging button, .filter-actions button { font-size: 14px }
+.list-title { padding: 0 0 18px; color: var(--muted) }
+.list-title h2 { color: var(--ink) }
+.list-title small { flex-shrink: 0 }
+.record-list { overflow: hidden }
+.record { text-align: left; width: 100%; gap: 15px; padding: 16px 3px; border-top: 1px solid var(--line); font-size: 14px }
+.record:hover { background: var(--soft); box-shadow: 25px 0 var(--soft), -25px 0 var(--soft) }
+.record:last-child { margin-bottom: -12px }
+.record-text b, .record-text small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.record-text small { margin-top: 3px }
+.record .pill { max-width: 32%; overflow-wrap: anywhere; flex-shrink: 0 }
+.record time { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; min-width: 164px; text-align: right }
+.record > svg { color: var(--muted) }
+.record-details dt { flex-shrink: 0 }
+.record-details dd { white-space: pre-wrap }
+.change-table { border: 1px solid var(--line); border-radius: 12px; font-size: 13px; overflow: hidden }
+.change-table > div { display: grid; grid-template-columns: 1fr 1.4fr 1.4fr; padding: 11px 14px; gap: 10px; overflow-wrap: anywhere }
+.change-table > div:first-child { background: var(--soft) }
+.change-table > div + div { border-top: 1px solid var(--line) }
+.change-table .changed { font-weight: 600; color: var(--blue) }
+.legal-tabs { align-self: flex-start; background: #e6ebf4; border-radius: 14px; padding: 4px; gap: 3px }
+.legal-tabs button { color: #53627b; font-size: 14px; padding: 10px 18px; border-radius: 11px; font-weight: 600 }
+.legal-tabs [aria-pressed="true"] { color: var(--blue); background: white; box-shadow: 0 1px 4px #1f35451c }
+.document-header { gap: 14px }
+.document-header time::before { content: " · " }
+.legal-text { padding: 22px clamp(16px, 4vw, 48px) 30px; overflow: auto; max-height: min(44vh, 480px); overflow-wrap: anywhere;
+  border: 1px solid var(--line); border-radius: 12px; background: #fafbfe; line-height: 1.7 }
+.legal-text small { font-weight: 600; color: var(--blue) }
+.legal-text h3 { font-size: 22px; letter-spacing: -.5px; margin: 6px 0 14px; line-height: 1.3 }
+.legal-text h4 { margin: 24px 0 8px; font-size: 17px }
+.legal-text p { color: #3f4c65; margin-top: 10px }
+.legal-actions { flex-wrap: wrap; gap: 14px }
+.legal-actions .primary { margin-left: auto }
+.history-empty { font-size: 14px; padding-top: 16px; border-top: 1px solid var(--line) }
+.publication-fields { display: grid; grid-template-columns: 2fr 1fr; gap: 14px }
+.publication-fields input:disabled { background: var(--soft); color: var(--muted) }
+.change-form label small { display: block; margin-top: 5px; font-weight: 400 }
+
 /* Platform settings */
 .feature-card { padding: 0 }
 .filters, .feature, .footnote { padding: 20px 25px }
@@ -211,6 +259,8 @@ dd { text-align: right; max-width: 70%; overflow-wrap: anywhere; font-weight: 50
   .art .brand { top: 26px; left: 24px }
 }
 @media (max-width: 860px) {
+  .filter-fields { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .filter-fields .secondary { justify-self: stretch }
   .stats, .request-counts { grid-template-columns: repeat(2, minmax(0, 1fr)) }
   .pair { grid-template-columns: 1fr }
   .legend small { display: block }
@@ -224,6 +274,29 @@ dd { text-align: right; max-width: 70%; overflow-wrap: anywhere; font-weight: 50
   .entry-content > p { font-size: 14px }
 }
 @media (max-width: 680px) {
+  .record { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 7px 12px }
+  .record .tile, .record > svg { display: none }
+  .record time { grid-row: 2; grid-column: 1 / -1; text-align: left; font-size: 12px }
+  .record .pill { max-width: 128px; justify-self: end }
+  .filter-fields { gap: 10px }
+  .filter-actions { flex-wrap: wrap; gap: 16px }
+  .filter-actions small { font-size: 12px }
+  .filter-actions .primary, .paging button { padding-inline: 12px }
+  .publication-fields { grid-template-columns: 1fr }
+  .legal-tabs { display: flex; align-self: stretch }
+  .legal-tabs button { flex: 1; padding: 9px 5px; font-size: 13px }
+  .legal-actions { justify-content: center }
+  .legal-actions .primary { margin-left: 0; width: 100% }
+  .document-header .tile { display: none }
+  .document-header time { display: block }
+  .document-header time::before { content: none }
+  .wide .change-form { gap: 14px }
+  .document-input { height: clamp(130px, 21dvh, 210px) }
+  .wide .actions button { padding-inline: 12px; font-size: 14px }
+  .wide .change-form .actions { position: sticky; bottom: -24px; background: white; padding-block: 12px; margin-bottom: -12px }
+  .change-table > div { padding: 10px 8px; font-size: 12px; gap: 6px }
+  .record-details div { flex-direction: column; gap: 3px }
+  .record-details dd { max-width: 100%; text-align: left }
   .entry { padding: 20px 16px; background: #f4f7fc }
   .entry-card, .entry footer { max-width: 440px }
   .entry-card { padding: 8px; display: block; border-radius: 25px; min-height: 0 }
@@ -278,6 +351,9 @@ dd { text-align: right; max-width: 70%; overflow-wrap: anywhere; font-weight: 50
   .maintenance .actions { justify-content: center }
 }
 @media (max-width: 380px) {
+  .filter-fields { grid-template-columns: 1fr }
+  .filter-actions small { width: 100% }
+  .record .pill { max-width: 96px }
   .request-counts { grid-template-columns: 1fr }
   .art { padding: 13px }
   .art .brand { font-size: 18px }

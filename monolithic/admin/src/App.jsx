@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { getHealth, getSettings, refreshSession, signOut } from './api'
+import { getHealth, getPlatform, getSettings, refreshSession, signOut } from './api'
 import { Brand, Icon } from './Icon'
 import SignIn from './SignIn'
 import Health from './Health'
+import Legal from './Legal'
+import Activity from './Activity'
+import { Dialog, Pagination } from './Controls'
 import { Features, Maintenance, Shortcuts, ChangeForm } from './Settings'
 import './App.css'
 
@@ -11,26 +14,14 @@ const pages = {
   health: ['System health', 'pulse'],
   features: ['Feature flags', 'flags'],
   maintenance: ['Maintenance', 'calendar'],
+  legal: ['Legal documents', 'legal'],
+  audit: ['Audit logs', 'audit'],
+  'security-events': ['Security events', 'shield'],
 }
 
 function currentPage() {
   const page = window.location.hash.slice(1)
   return Object.hasOwn(pages, page) ? page : 'overview'
-}
-
-function Dialog({ onClose, children }) {
-  const ref = useRef(null)
-  useEffect(() => {
-    const dialog = ref.current
-    dialog.showModal()
-    return () => dialog.close()
-  }, [])
-  return (
-    <dialog ref={ref} aria-labelledby="dialog-title" onCancel={onClose}>
-      <button className="icon-button close" aria-label="Close" onClick={onClose}><Icon name="close" /></button>
-      {children}
-    </dialog>
-  )
 }
 
 function Workspace({ session, onSession, onHelp, onExit }) {
@@ -39,12 +30,18 @@ function Workspace({ session, onSession, onHelp, onExit }) {
   const [account, setAccount] = useState(false)
   const [health, setHealth] = useState(null)
   const [settings, setSettings] = useState(null)
+  const [view, setView] = useState({})
+  const [records, setRecords] = useState(null)
+  const [detail, setDetail] = useState(null)
+  const isActivity = page === 'audit' || page === 'security-events'
+  const resource = page === 'legal' ? 'legal/' + (view.type || 'terms') : isActivity ? page : null
   const [change, setChange] = useState(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(true)
   const [leaving, setLeaving] = useState(false)
   const [success, setSuccess] = useState('')
   const latest = useRef(0)
+  const selectedId = useRef(null)
   const title = pages[page][0]
   const cancelPending = useCallback(() => {
     latest.current++
@@ -54,9 +51,15 @@ function Workspace({ session, onSession, onHelp, onExit }) {
     const id = ++latest.current
     setBusy(true)
     try {
-      const [status, config] = await Promise.allSettled([getHealth(session.token), getSettings(session.token)])
+      const recordId = selectedId.current
+      const cursor = view.cursors?.at(-1)
+      const requests = resource
+        ? [recordId ? getPlatform(session.token, resource + '/' + recordId)
+          : getPlatform(session.token, resource, { ...view.filters, ...(cursor && { cursor }) })]
+        : [getHealth(session.token), getSettings(session.token)]
+      const results = await Promise.allSettled(requests)
       if (latest.current !== id) return
-      const failures = [status, config].filter(result => result.status === 'rejected').map(result => result.reason)
+      const failures = results.filter(result => result.status === 'rejected').map(result => result.reason)
       if (failures.some(e => e.status === 403)) return onExit('Administrator access required.')
       if (failures.some(e => e.status === 401)) {
         const next = await refreshSession()
@@ -64,8 +67,13 @@ function Workspace({ session, onSession, onHelp, onExit }) {
         return
       }
       setError(failures[0]?.message || '')
-      setHealth(status.value || null)
-      setSettings(config.value || null)
+      if (resource) {
+        if (recordId) setDetail(results[0].value || null)
+        else setRecords(results[0].value || null)
+        return
+      }
+      setHealth(results[0].value || null)
+      setSettings(results[1].value || null)
     } catch (err) {
       if (id !== latest.current) return
       if (err.status === 401 || err.status === 403) onExit('Your session ended. Please sign in again.')
@@ -73,10 +81,34 @@ function Workspace({ session, onSession, onHelp, onExit }) {
     } finally {
       if (id === latest.current) setBusy(false)
     }
-  }, [session, onSession, onExit])
+  }, [session, onSession, onExit, resource, view])
+
+  function selectRecord(id) {
+    selectedId.current = id
+    if (id) return load()
+    cancelPending()
+    setDetail(null)
+    setBusy(false)
+  }
+
+  function browse(next) {
+    cancelPending()
+    selectedId.current = null
+    setDetail(null)
+    setError('')
+    setRecords(null)
+    setView(next)
+  }
 
   useEffect(() => {
     function navigate() {
+      cancelPending()
+      selectedId.current = null
+      setSuccess('')
+      setRecords(null)
+      setDetail(null)
+      setView({})
+      setError('')
       setPage(currentPage())
       setOpen(false)
       setAccount(false)
@@ -85,7 +117,7 @@ function Workspace({ session, onSession, onHelp, onExit }) {
     }
     window.addEventListener('hashchange', navigate)
     return () => window.removeEventListener('hashchange', navigate)
-  }, [])
+  }, [cancelPending])
 
   useEffect(() => {
     document.title = title + ' · VaaniTube Admin'
@@ -93,7 +125,7 @@ function Workspace({ session, onSession, onHelp, onExit }) {
       if (!document.hidden) load()
     }
     const start = setTimeout(update, 0)
-    const timer = setInterval(update, 30000)
+    const timer = resource ? null : setInterval(update, 30000)
     document.addEventListener('visibilitychange', update)
     return () => {
       cancelPending()
@@ -101,7 +133,7 @@ function Workspace({ session, onSession, onHelp, onExit }) {
       clearInterval(timer)
       document.removeEventListener('visibilitychange', update)
     }
-  }, [load, title, cancelPending])
+  }, [load, title, cancelPending, resource])
 
   useEffect(() => {
     if (!success) return
@@ -161,7 +193,7 @@ function Workspace({ session, onSession, onHelp, onExit }) {
           <div className="row apart heading">
             <h1>{title}</h1>
             <div className="row">
-              {health && <small>Updated {new Date(health.metrics.timestamp).toLocaleTimeString()}</small>}
+              {!resource && health && <small>Updated {new Date(health.metrics.timestamp).toLocaleTimeString()}</small>}
               <button className="secondary" disabled={busy} onClick={load} aria-label="Refresh data">
                 <Icon name="refresh" className={busy ? 'spin' : ''} size={17} /><span>Refresh</span>
               </button>
@@ -170,7 +202,12 @@ function Workspace({ session, onSession, onHelp, onExit }) {
           {error && <div className="notice warning row" role="alert"><Icon name="error" />
             <span className="expand">{error}</span>
             <button className="link" onClick={load} disabled={busy}>Retry</button></div>}
-          {!health && !settings && busy && <p role="status" className="loading">Loading platform data…</p>}
+          {!resource && !health && !settings && busy && <p role="status" className="loading">Loading platform data…</p>}
+          {page === 'legal' && <Legal view={view} browse={browse} data={records} detail={detail} selectRecord={selectRecord} busy={busy}
+            session={session} onSession={onSession} onSaved={message => { setSuccess(message); browse({ type: view.type }) }} />}
+          {isActivity && <Activity key={page} page={page} view={view} browse={browse} data={records} detail={detail} selectRecord={selectRecord} busy={busy} />}
+          {resource && !records && busy && <p role="status" className="loading">Loading {title.toLowerCase()}…</p>}
+          {resource && records && <Pagination view={view} browse={browse} pagination={records.pagination} busy={busy} />}
           {(page === 'overview' || page === 'health') && <Health health={health} detail={page === 'health'} />}
           {settings && page === 'overview' && <Shortcuts settings={settings} />}
           {settings && page === 'features' && <Features flags={settings.flags} onEdit={setChange} />}

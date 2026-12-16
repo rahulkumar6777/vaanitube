@@ -65,3 +65,12 @@ export async function getSettings(token) {
 
 export const saveSetting = (token, type, body) =>
   request('/platform/' + type, 'PATCH', token, body).then(result => result.data)
+
+export async function getPlatform(token, path, query = {}) {
+  const params = new URLSearchParams(query).toString()
+  const result = await request('/platform/' + path + (params ? '?' + params : ''), 'GET', token)
+  return result.data
+}
+
+export const restoreLegal = (token, type, id, body) =>
+  request('/platform/legal/' + type + '/' + id + '/restore', 'POST', token, body).then(result => result.data)

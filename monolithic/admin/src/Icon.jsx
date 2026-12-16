@@ -1,4 +1,10 @@
 const paths = {
+  legal: 'M5 3h10l4 4v14H5zM14 3v5h5M9 12h6m-6 4h6',
+  audit: 'M3 4v5h5M3 9a9 9 0 1 1 1 8M12 7v5l3 2',
+  edit: 'M14 5l5 5M4 20l5-1L21 7l-4-4L5 15z',
+  external: 'M14 3h7v7m0-7L10 14M9 5H4v15h15v-5',
+  filter: 'M3 6h4m4 0h10M3 17h10m4 0h4M7 3h4v6H7zM13 14h4v6h-4z',
+  previous: 'M15 5l-7 7 7 7',
   overview: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
   pulse: 'M2 12h5l3-9 4 18 3-9h5',
   flags: 'M5 21V4c6-5 8 5 15 0v10c-7 5-9-5-15 0',

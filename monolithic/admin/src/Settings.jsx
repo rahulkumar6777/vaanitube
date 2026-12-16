@@ -127,7 +127,7 @@ export function Maintenance({ schedule, onEdit }) {
         {mode.updateAt && <div className="last"><b>Last change · {new Date(mode.updateAt).toLocaleString()}</b>
           <p>{mode.reason}</p><small>Admin ID {mode.updateBy}</small></div>}
       </section>
-      <p className="notice row"><Icon name="info" />The API stores this schedule. Public routes do not enforce maintenance yet.</p>
+      <p className="notice row"><Icon name="info" />Read-only pauses registration. Full maintenance also pauses public sign-in and token refresh. Admin access stays available.</p>
     </>
   )
 }
