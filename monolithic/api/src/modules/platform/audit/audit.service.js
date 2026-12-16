@@ -1,0 +1,113 @@
+import { AUDIT_ACTION_FLAGS, AUDIT_ACTOR_KEYS, AUDIT_ACTOR_TYPES, AUDIT_RESOURCES_FLAGS } from "./audit.constants.js";
+import { Audit } from "./audit.model.js";
+
+
+// here i prepare the snapshot based on the audit action
+function createAuditSnapshot(action, data) {
+
+    if (!data || typeof data.enabled !== "boolean" || !Number.isSafeInteger(data.version) || data.version < 0) {
+        throw new Error("Invalid audit snapshot");
+    }
+
+    if (action === AUDIT_ACTION_FLAGS.FEATURE_UPDATED) {
+        return {
+            enabled: data.enabled,
+            version: data.version
+        };
+    }
+
+    if (action === AUDIT_ACTION_FLAGS.MAINTENANCE_UPDATED) {
+
+        if (!["full", "read-only"].includes(data.mode)) {
+            throw new Error("Invalid maintenance snapshot");
+        }
+
+        if (
+            typeof data.message !== "string" ||
+            data.message.length > 300
+        ) {
+            throw new Error("Invalid maintenance message");
+        }
+
+        for (const date of [data.startAt, data.endAt]) {
+            if (date !== null && (!(date instanceof Date) || Number.isNaN(date.getTime()))) {
+                throw new Error("Invalid maintenance snapshot date");
+            }
+        }
+
+        return {
+            enabled: data.enabled,
+            mode: data.mode,
+            startAt: data.startAt,
+            endAt: data.endAt,
+            message: data.message,
+            version: data.version
+        };
+    }
+
+    throw new Error("Invalid audit action");
+}
+
+
+export async function createAuditLog(input, session = null) {
+
+    if (!input || typeof input !== "object" || Array.isArray(input)) {
+        throw new Error("Invalid audit configuration");
+    }
+
+    const { requestId, actorId, actorType, action, resource, resourceId, before, after, reason, ipAddress, userAgent } = input;
+
+    // here i validate the actor identity
+    if (!AUDIT_ACTOR_KEYS.includes(actorType)) {
+        throw new Error("Invalid audit actor type");
+    }
+
+    if (actorType !== AUDIT_ACTOR_TYPES.SYSTEM) {
+        if (typeof actorId !== "string" || !actorId.trim()) {
+            throw new Error("Invalid audit actor identity");
+        }
+
+        if (typeof requestId !== "string" || !requestId.trim()) {
+            throw new Error("Invalid request identity");
+        }
+    }
+
+    // here i check the action belongs to the correct resource
+    if ((action === AUDIT_ACTION_FLAGS.FEATURE_UPDATED && resource !== AUDIT_RESOURCES_FLAGS.FEATURE_FLAG) || (action === AUDIT_ACTION_FLAGS.MAINTENANCE_UPDATED && resource !== AUDIT_RESOURCES_FLAGS.MAINTENANCE)) {
+        throw new Error("Invalid audit resource");
+    }
+
+    if (typeof resourceId !== "string" || !resourceId.trim()) {
+        throw new Error("Invalid resource identity");
+    }
+
+    if (typeof reason !== "string" || reason.trim().length < 5 || reason.length > 500) {
+        throw new Error("Invalid audit reason");
+    }
+
+
+    // here i prepare the audit data
+    const auditData = {
+        requestId: requestId ?? null,
+        actorId: actorId ?? null,
+        actorType,
+        action,
+        resource,
+        resourceId,
+        before: createAuditSnapshot(action, before),
+        after: createAuditSnapshot(action, after),
+        reason: reason.trim(),
+        ipAddress: ipAddress ?? null,
+        userAgent: userAgent ?? ""
+    };
+
+    // here i create the audit log within the transaction if provided
+    if (session) {
+        const [auditLog] = await Audit.create([auditData], { session });
+
+        return auditLog;
+    }
+
+
+    return await Audit.create(auditData);
+}
