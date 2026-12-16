@@ -3,6 +3,7 @@ import { AppError } from '../../../utils/errors/AppError.js';
 import { getRedis } from '../../../config/redis/redis.js';
 import { redisCachingKey } from '../../../utils/cache/rediskeys.js';
 import { User } from '../models/user.model.js';
+import { createSecurityEvent, SECURITY_EVENT_FLAGS } from '../../platform/security-events/security-event.service.js';
 
 // Concurrent requests never receive another request's replacement token.
 const rotateSession = `
@@ -20,7 +21,7 @@ const rotateSession = `
             return 409
         end
         redis.call('HDEL', KEYS[1], ARGV[1])
-        return 401
+        return 'reused'
     end
     session.previousHash = session.hashedToken
     session.hashedToken = ARGV[3]
@@ -29,19 +30,22 @@ const rotateSession = `
     return 200
 `;
 
-export const refreshTokenService = async (refreshToken, expectedScope) => {
-    const { _id, sid, exp, role, scope } = verifyToken(refreshToken, 'refresh', expectedScope);
+export const refreshTokenService = async (refreshToken, expectedScope, context) => {
+    const { _id, sid, exp, role, scope } = verifyToken(refreshToken, 'refresh', expectedScope, context);
+    const denied = scope === 'admin' ? SECURITY_EVENT_FLAGS.ADMIN_ACCESS_DENIED : SECURITY_EVENT_FLAGS.UNAUTHORIZED_ACCESS;
     const user = await User.findActiveAccount(_id);
     const redis = getRedis();
     const key = redisCachingKey.Sessions(_id);
 
     if (!user) {
         await redis.del(key);
+        void createSecurityEvent(denied, context, _id);
         throw new AppError('Invalid session', 401);
     }
 
     if (user.role !== role) {
         await redis.hdel(key, sid);
+        void createSecurityEvent(denied, context, _id);
         throw new AppError('Account role changed. Sign in again.', 401);
     }
 
@@ -50,7 +54,12 @@ export const refreshTokenService = async (refreshToken, expectedScope) => {
         hashToken(refreshToken), hashToken(tokens.RefreshToken), Math.floor(Date.now() / 1000), exp, scope);
 
     if (status === 409) throw new AppError('Session already refreshed', 409);
-    if (status !== 200) throw new AppError('Invalid session', 401);
+    if (status !== 200) {
+        const event = status === 'reused' ? SECURITY_EVENT_FLAGS.REFRESH_TOKEN_REUSED : denied;
+        void createSecurityEvent(event, context, _id);
+        throw new AppError('Invalid session', 401);
+    }
 
+    void createSecurityEvent(SECURITY_EVENT_FLAGS.TOKEN_REFRESHED, context, _id);
     return tokens;
 };

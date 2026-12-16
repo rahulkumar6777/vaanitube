@@ -17,6 +17,9 @@ export async function initializePlatformSettings() {
                     features: {
                         ...DEFAULT_FEATURE_FLAGS
                     },
+                    maintenanceMode: {
+                        ...DEFAULT_MAINTENANCE_FLAGS
+                    },
                     version: 0
                 }
             },
@@ -30,7 +33,10 @@ export async function initializePlatformSettings() {
         await PlatformSettings.updateOne(
             {
                 _id: SETTINGS_ID,
-                maintenanceMode: { $exists: false }
+                $or: [
+                    { maintenanceMode: { $exists: false } },
+                    { maintenanceMode: {} }
+                ]
             },
             {
                 $set: {

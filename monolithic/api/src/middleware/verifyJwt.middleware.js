@@ -4,11 +4,14 @@ import { redisCachingKey } from '../utils/cache/rediskeys.js';
 import { User } from '../modules/identity/models/user.model.js';
 import { AppError } from '../utils/errors/AppError.js';
 import { returnError } from '../utils/errors/errorHandler.js';
+import { createSecurityEvent, SECURITY_EVENT_FLAGS } from '../modules/platform/security-events/security-event.service.js';
 
 export const verifyJwt = async (req, res, next, scope = 'user') => {
+    let payload;
     try {
-        const accessToken = /^Bearer ([^\s]+)$/i.exec(req.headers.authorization)?.[1];
-        const payload = verifyToken(accessToken, 'access', scope);
+        const header = req.headers.authorization;
+        const accessToken = header == null ? undefined : /^Bearer ([^\s]+)$/i.exec(header)?.[1] || '';
+        payload = verifyToken(accessToken, 'access', scope, req.context);
         const key = redisCachingKey.Sessions(payload._id);
         const redis = getRedis();
         const session = JSON.parse(await redis.hget(key, payload.sid));
@@ -34,6 +37,10 @@ export const verifyJwt = async (req, res, next, scope = 'user') => {
         req.user = { ...payload, role: user.role, sessionCreatedAt: session.createdAt };
         next();
     } catch (error) {
+        if (payload && (error.status === 401 || error.status === 403)) {
+            const event = scope === 'admin' ? SECURITY_EVENT_FLAGS.ADMIN_ACCESS_DENIED : SECURITY_EVENT_FLAGS.UNAUTHORIZED_ACCESS;
+            void createSecurityEvent(event, req.context, payload._id);
+        }
         returnError(res, error);
     }
 };

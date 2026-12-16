@@ -7,6 +7,7 @@ import crypto from "crypto";
 import { plans } from "../../../constant/plan.js"
 import { envs } from '../../../lib/env.js';
 import { CompletedOrder } from '../models/completedOrder.model.js';
+import { createSecurityEvent, SECURITY_EVENT_FLAGS } from '../../platform/security-events/security-event.service.js';
 
 const generateChannelUsername = (name) => {
     const cleanName = name.toLowerCase().trim().replace(/\s+/g, "").replace(/[^a-z0-9]/g, "");
@@ -25,7 +26,7 @@ const verifyRazorpaySignature = ({ orderId, paymentId, signature }) => {
         .update(`${orderId}|${paymentId}`)
         .digest('hex');
 
-    if (!signature || signature.length !== expectedSignature.length) {
+    if (typeof signature !== 'string' || Buffer.byteLength(signature) !== expectedSignature.length) {
         return false;
     }
 
@@ -123,6 +124,7 @@ export const verifyChannelPaymentService = async (req) => {
     }
 
     if (!verifyRazorpaySignature({ orderId, paymentId, signature })) {
+        void createSecurityEvent(SECURITY_EVENT_FLAGS.PAYMENT_SIGNATURE_INVALID, req.context, req.user._id);
         pendingOrder.status = 'failed';
         await pendingOrder.save();
         throw new AppError('Payment signature verification failed', 400);

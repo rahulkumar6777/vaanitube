@@ -1,6 +1,7 @@
 import { validationResult } from "express-validator";
 import { returnDependencyError, returnError } from "../../../utils/errors/errorHandler.js";
 import { initRegisterCreatorService, initRegisterViewer, verifyRegisterService } from "../services/Register.service.js";
+import { createSecurityEvent, SECURITY_EVENT_FLAGS } from "../../platform/security-events/security-event.service.js";
 import fs from "fs/promises";
 
 
@@ -47,6 +48,9 @@ export const verifyRegisterController = async (req, res) => {
         });
 
     } catch (error) {
+        if (error.status === 400) {
+            void createSecurityEvent(SECURITY_EVENT_FLAGS.OTP_VERIFICATION_FAILED, req.context);
+        }
         returnError(res, error)
     }
 }
@@ -70,7 +74,7 @@ export const initRegisterCreatorController = async (req, res) => {
 
     } catch (error) {
         if (returnDependencyError(res, error)) return;
-        console.error('Error in initRegisterCreatorController:', error);
+        console.error('Error in initRegisterCreatorController:', error.name);
         returnError(res, error)
     } finally {
         await Promise.allSettled((req.files || []).map(file => fs.unlink(file.path)));

@@ -4,6 +4,7 @@ import { redisCachingKey } from '../utils/cache/rediskeys.js';
 import { hashToken } from '../utils/security/generateToken.js';
 import { validationResult } from 'express-validator';
 import { returnDependencyError } from '../utils/errors/errorHandler.js';
+import { createSecurityEvent, SECURITY_EVENT_FLAGS } from '../modules/platform/security-events/security-event.service.js';
 
 const frontend = new URL(envs.FRONTEND_URI).origin;
 
@@ -19,6 +20,7 @@ export const authGuard = (req, res, next) => {
     if ((origin && origin !== frontend) ||
         (!origin && site && site !== 'same-origin' && site !== 'none') ||
         req.get('sec-fetch-mode') === 'navigate') {
+        void createSecurityEvent(SECURITY_EVENT_FLAGS.CSRF_VIOLATION, req.context);
         return res.status(403).json({ message: 'Invalid request origin' });
     }
     next();
@@ -38,6 +40,10 @@ export const authLimit = (action, limit, seconds, byEmail = false) => async (req
         const key = redisCachingKey.AuthLimit(action, hashToken(value));
         const count = await getRedis().eval(increment, 1, key, seconds);
         if (count > limit) {
+            // Record the first rejection for this key in each rate-limit window.
+            if (count === limit + 1) {
+                void createSecurityEvent(SECURITY_EVENT_FLAGS.RATE_LIMIT_EXCEEDED, req.context);
+            }
             res.set('Retry-After', String(Math.max(1, await getRedis().ttl(key))));
             return res.status(429).json({ message: 'Too many requests. Please try again later' });
         }

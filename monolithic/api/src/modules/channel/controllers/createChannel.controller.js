@@ -1,12 +1,14 @@
 import { returnDependencyError, returnError } from "../../../utils/errors/errorHandler.js";
 import { validationResult } from 'express-validator';
 import { initChannelPaymentService, verifyChannelPaymentService } from "../services/createChannel.service.js";
+import { createSecurityEvent, SECURITY_EVENT_FLAGS } from "../../platform/security-events/security-event.service.js";
 
 
 export const initChannelPaymentController = async (req, res) => {
     try {
 
         if (req.user.role !== 'creator') {
+            void createSecurityEvent(SECURITY_EVENT_FLAGS.UNAUTHORIZED_ACCESS, req.context, req.user._id);
             return res.status(400).json({
                 message: "You are not Eligible to create Channel"
             })
@@ -59,7 +61,7 @@ export const verifyChannelPaymentController = async (req, res) => {
 
     } catch (error) {
         if (returnDependencyError(res, error)) return;
-        console.log(error)
+        if (!error.status || error.status >= 500) console.error('Error in verifyChannelPaymentController:', error.name);
         returnError(res, error)
     }
 }

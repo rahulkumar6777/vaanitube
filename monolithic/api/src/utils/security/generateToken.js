@@ -4,6 +4,7 @@ import { envs } from '../../lib/env.js';
 import { getRedis } from '../../config/redis/redis.js';
 import { redisCachingKey } from '../cache/rediskeys.js';
 import { AppError } from '../errors/AppError.js';
+import { createSecurityEvent, SECURITY_EVENT_FLAGS } from '../../modules/platform/security-events/security-event.service.js';
 
 const MAX_SESSIONS_PER_USER = 2;
 const SESSION_TTL_SECONDS = 7 * 24 * 60 * 60;
@@ -27,7 +28,7 @@ export const hashToken = (token) => crypto.createHash('sha256').update(token).di
 
 const isValidScope = (scope, role) => scope === 'user' || (scope === 'admin' && role === 'admin');
 
-export const verifyToken = (token, type, expectedScope = 'user') => {
+export const verifyToken = (token, type, expectedScope = 'user', context) => {
     const secret = type === 'access' ? accessKey : refreshKey;
     let payload;
     try {
@@ -44,10 +45,20 @@ export const verifyToken = (token, type, expectedScope = 'user') => {
             (type === 'access' ? adminAccessLifetime : adminSessionLifetime)) {
             throw new Error();
         }
-    } catch {
+    } catch (error) {
+        if (context) {
+            let event = SECURITY_EVENT_FLAGS.INVALID_TOKEN;
+            if (token == null) event = SECURITY_EVENT_FLAGS.UNAUTHORIZED_ACCESS;
+            if (error instanceof jwt.TokenExpiredError) event = SECURITY_EVENT_FLAGS.TOKEN_EXPIRED;
+            void createSecurityEvent(event, context);
+        }
         throw new AppError('Invalid or expired token', 401);
     }
     if (payload.scope !== expectedScope) {
+        if (context) {
+            const event = expectedScope === 'admin' ? SECURITY_EVENT_FLAGS.ADMIN_ACCESS_DENIED : SECURITY_EVENT_FLAGS.UNAUTHORIZED_ACCESS;
+            void createSecurityEvent(event, context, payload._id);
+        }
         throw new AppError('Token is not valid for this application', 403);
     }
     return payload;

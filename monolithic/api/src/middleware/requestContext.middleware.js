@@ -13,6 +13,7 @@ export function requestContext(req, res, next) {
 
     req.context = {
         requestId,
+        scope: /^\/api\/v\d+\/admin(?:\/|$)/i.test(req.path) ? "admin" : "user",
         ipAddress,
         userAgent,
         requestTime: new Date().toISOString()

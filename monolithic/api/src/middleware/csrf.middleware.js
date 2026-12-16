@@ -1,5 +1,6 @@
 
 import { envs } from "../lib/env.js";
+import { createSecurityEvent, SECURITY_EVENT_FLAGS } from "../modules/platform/security-events/security-event.service.js";
 
 const SAFE_METHODS = new Set([
     "GET",
@@ -62,6 +63,7 @@ export function csrfProtection(req, res, next) {
     const origin = getRequestOrigin(req);
 
     if (!origin || !ALLOWED_ORIGINS.has(origin)) {
+        void createSecurityEvent(SECURITY_EVENT_FLAGS.CSRF_VIOLATION, req.context, req.user?._id);
         return res.status(403).json({
             success: false,
             code: "CSRF_INVALID_ORIGIN",
@@ -72,6 +74,7 @@ export function csrfProtection(req, res, next) {
     const csrfHeader = req.get("X-CSRF-Protection");
 
     if (csrfHeader !== "1") {
+        void createSecurityEvent(SECURITY_EVENT_FLAGS.CSRF_VIOLATION, req.context, req.user?._id);
         return res.status(403).json({
             success: false,
             code: "CSRF_HEADER_REQUIRED",
