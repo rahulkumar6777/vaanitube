@@ -1,4 +1,4 @@
-import { getRegistrationLegalRecord } from '../../legal/services/legal.service.js';
+import { getRegistrationLegalRecord } from '../../platform/legal/services/legal.service.js';
 import { AppError } from "../../../utils/errors/AppError.js";
 import crypto from 'crypto';
 import { envs } from "../../../lib/env.js";

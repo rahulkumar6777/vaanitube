@@ -27,6 +27,16 @@ const legalDocumentSchema = new mongoose.Schema({
         required: true,
         immutable: true
     },
+    previousVersion: {
+        type: String,
+        maxlength: 64,
+        immutable: true
+    },
+    restoredFrom: {
+        type: String,
+        maxlength: 64,
+        immutable: true
+    },
     publishedAt: {
         type: Date,
         default: Date.now,
@@ -37,5 +47,10 @@ const legalDocumentSchema = new mongoose.Schema({
 
 legalDocumentSchema.index({ type: 1, version: 1 }, { unique: true });
 legalDocumentSchema.index({ type: 1, publishedAt: -1, _id: -1 });
+// Only one publication can replace a given version. Legacy documents have no previousVersion.
+legalDocumentSchema.index({ type: 1, previousVersion: 1 }, {
+    unique: true,
+    partialFilterExpression: { previousVersion: { $type: 'string' } }
+});
 
 export const LegalDocument = mongoose.model('LegalDocument', legalDocumentSchema);

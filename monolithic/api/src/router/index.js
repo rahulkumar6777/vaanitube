@@ -1,4 +1,4 @@
-import legalRouter from '../modules/legal/routes/v1/legal.routes.js';
+import legalRouter from '../modules/platform/legal/routes/v1/legal.routes.js';
 import express from 'express';
 import channelRouter from '../modules/channel/routes/v1/channel.routes.js';
 import identityRouter from '../modules/identity/routes/v1/identity.routes.js';

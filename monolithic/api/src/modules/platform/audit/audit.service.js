@@ -1,9 +1,26 @@
 import { AUDIT_ACTION_FLAGS, AUDIT_ACTOR_KEYS, AUDIT_ACTOR_TYPES, AUDIT_RESOURCES_FLAGS } from "./audit.constants.js";
 import { Audit } from "./audit.model.js";
 
+const legalActions = [AUDIT_ACTION_FLAGS.LEGAL_PUBLISHED, AUDIT_ACTION_FLAGS.LEGAL_RESTORED];
 
 // here i prepare the snapshot based on the audit action
 function createAuditSnapshot(action, data) {
+
+    if (legalActions.includes(action)) {
+        // Full text stays in the immutable legal version.
+        if (data === null) return { version: null };
+        if (!data?._id || typeof data.version !== "string" || !data.version.trim() ||
+            typeof data.title !== "string" || !(data.publishedAt instanceof Date)) {
+            throw new Error("Invalid legal snapshot");
+        }
+        return {
+            documentId: String(data._id),
+            version: data.version,
+            title: data.title,
+            publishedAt: data.publishedAt,
+            restoredFrom: data.restoredFrom ?? null
+        };
+    }
 
     if (!data || typeof data.enabled !== "boolean" || !Number.isSafeInteger(data.version) || data.version < 0) {
         throw new Error("Invalid audit snapshot");
@@ -73,8 +90,15 @@ export async function createAuditLog(input, session = null) {
     }
 
     // here i check the action belongs to the correct resource
-    if ((action === AUDIT_ACTION_FLAGS.FEATURE_UPDATED && resource !== AUDIT_RESOURCES_FLAGS.FEATURE_FLAG) || (action === AUDIT_ACTION_FLAGS.MAINTENANCE_UPDATED && resource !== AUDIT_RESOURCES_FLAGS.MAINTENANCE)) {
+    if ((action === AUDIT_ACTION_FLAGS.FEATURE_UPDATED && resource !== AUDIT_RESOURCES_FLAGS.FEATURE_FLAG) ||
+        (action === AUDIT_ACTION_FLAGS.MAINTENANCE_UPDATED && resource !== AUDIT_RESOURCES_FLAGS.MAINTENANCE) ||
+        (legalActions.includes(action) && resource !== AUDIT_RESOURCES_FLAGS.LEGAL_DOCUMENT)) {
         throw new Error("Invalid audit resource");
+    }
+
+    if (legalActions.includes(action) && (!after || after.type !== resourceId ||
+        (before && before.type !== resourceId) || (action === AUDIT_ACTION_FLAGS.LEGAL_RESTORED && !after.restoredFrom))) {
+        throw new Error("Invalid legal audit resource");
     }
 
     if (typeof resourceId !== "string" || !resourceId.trim()) {

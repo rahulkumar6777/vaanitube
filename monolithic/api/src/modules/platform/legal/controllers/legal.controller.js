@@ -1,6 +1,6 @@
 import { getCurrentDocument, getLegalVersions } from '../services/legal.service.js';
 import { renderLegalPage } from '../views/legalPage.js';
-import { returnError } from '../../../utils/errors/errorHandler.js';
+import { returnError } from '../../../../utils/errors/errorHandler.js';
 
 export const getLegalVersionsController = async (_req, res) => {
     try {

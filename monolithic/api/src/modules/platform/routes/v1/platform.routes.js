@@ -3,6 +3,7 @@ import { requireDependencies } from "../../health/dependency-gate.middleware.js"
 import { createPlatformSettingsController } from "../../settings/platform-settings.controller.js";
 import { getAuditLogsController, getAuditLogController } from "../../audit/audit.controller.js";
 import { getSecurityEventsController, getSecurityEventController } from "../../security-events/security-event.controller.js";
+import { getAdminLegalController, updateLegalController } from "../../legal/controllers/admin-legal.controller.js";
 
 
 export function createPlatformRouter({ mutationGuards = [], getActorId }) {
@@ -18,6 +19,12 @@ export function createPlatformRouter({ mutationGuards = [], getActorId }) {
 
     router.get('/maintenances', requireMongo, controller.getMaintenance);
     router.patch('/maintenances', ...mutationGuards, requireMongo, controller.updateMaintenance);
+
+    // Legal versions
+    router.get("/legal/:type", requireMongo, getAdminLegalController);
+    router.get("/legal/:type/:id", requireMongo, getAdminLegalController);
+    router.patch("/legal/:type", ...mutationGuards, requireMongo, updateLegalController);
+    router.post("/legal/:type/:id/restore", ...mutationGuards, requireMongo, updateLegalController);
 
     // audit logs routes
     router.get("/audit", requireMongo, getAuditLogsController);

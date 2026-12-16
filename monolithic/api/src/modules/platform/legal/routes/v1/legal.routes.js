@@ -1,6 +1,6 @@
 import express from 'express';
 import { getLegalVersionsController, getTermsController, getPrivacyNoticeController } from '../../controllers/legal.controller.js';
-import { requireDependencies } from '../../../platform/health/dependency-gate.middleware.js';
+import { requireDependencies } from '../../../health/dependency-gate.middleware.js';
 
 const router = express.Router();
 const requireMongo = requireDependencies('mongodb');
