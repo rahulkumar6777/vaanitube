@@ -103,7 +103,7 @@ export function createPlatformSettingsController({ getActorId }) {
                     });
                 }
 
-                const settings = await updateMaintenanceFlag(req.body, actorId);
+                const settings = await updateMaintenanceFlag(req.body, actorId, req.context);
 
                 if (!settings) {
                     return res.status(409).json({

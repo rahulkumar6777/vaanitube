@@ -35,7 +35,7 @@ export function isMaintenanceActive(maintenanceMode) {
     return false;
 }
 
-export async function updateMaintenanceFlag(input, actorId , context) {
+export async function updateMaintenanceFlag(input, actorId, context) {
 
     if (typeof actorId !== "string" || !actorId || actorId.length > 128) {
         throw new Error("Invalid administrator identity");
@@ -56,7 +56,7 @@ export async function updateMaintenanceFlag(input, actorId , context) {
         }
 
 
-        // here i update the feature flag
+        // here i update the maintenance settings
         const updatedSettings = await PlatformSettings.findOneAndUpdate(
             {
                 _id: "platform",
@@ -108,12 +108,12 @@ export async function updateMaintenanceFlag(input, actorId , context) {
             resourceId: "platform",
 
             before: {
-                enabled: previousSettings.maintenanceMode[feature],
+                ...previousSettings.maintenanceMode,
                 version: previousSettings.version
             },
 
             after: {
-                enabled: updatedSettings.maintenanceMode[feature],
+                ...updatedSettings.maintenanceMode,
                 version: updatedSettings.version
             },
 
@@ -142,5 +142,5 @@ export async function updateMaintenanceFlag(input, actorId , context) {
     return {
         maintenanceMode: settings.maintenanceMode,
         version: settings.version
-    }
+    };
 }
