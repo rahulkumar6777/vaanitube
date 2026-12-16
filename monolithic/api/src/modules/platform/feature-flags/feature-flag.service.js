@@ -3,6 +3,9 @@ import { PlatformSettings } from "../settings/platform-settings.model.js";
 import { getPlatformSettings } from "../settings/platform-settings.service.js";
 import { validateFeatureUpdate } from "./feature-falg.validator.js";
 import { FEATURE_KEYS } from "./feature-flags.constants.js";
+import { createAuditLog } from "../audit/audit.service.js";
+import { AUDIT_ACTION_FLAGS, AUDIT_RESOURCES_FLAGS, AUDIT_ACTOR_TYPES } from "../audit/audit.constants.js";
+
 
 const CACHE_KEY = `vaanitube:${process.env.NODE_ENV || "development"}:feature-flags:v1`;
 const CACHE_TTL = 5;
@@ -72,50 +75,103 @@ export async function getCachedFeatureFlags() {
     return cacheFeatureFlags(settings);
 }
 
-export async function updateFeatureFlag(input, actorId) {
-    if (!validateFeatureUpdate(input)) {
-        throw new Error("Invalid feature configuration");
-    }
+export async function updateFeatureFlag(input, actorId, context) {
 
-    if (
-        typeof actorId !== "string" ||
-        !actorId ||
-        actorId.length > 128
-    ) {
+    if (typeof actorId !== "string" || !actorId || actorId.length > 128) {
         throw new Error("Invalid administrator identity");
     }
 
-    const { feature, enabled, version, reason } = input;
-    const settings = await PlatformSettings.findOneAndUpdate(
-        {
+    const { feature, enabled, reason, version } = input;
+
+    const settings = await PlatformSettings.db.transaction(async (session) => {
+
+        // here i get the previous platform settings
+        const previousSettings = await PlatformSettings.findOne({
             _id: "platform",
             version
-        },
-        {
-            $set: {
-                [`features.${feature}`]: enabled,
+        }).session(session).maxTimeMS(2500).lean();
 
-                lastChange: {
-                    actorId,
-                    reason: reason.trim(),
-                    at: new Date()
+        if (!previousSettings) {
+            return null;
+        }
+
+
+        // here i update the feature flag
+        const updatedSettings = await PlatformSettings.findOneAndUpdate(
+            {
+                _id: "platform",
+                version
+            },
+            {
+                $set: {
+                    [`features.${feature}`]: enabled,
+                    lastChange: {
+                        actorId,
+                        reason: reason.trim(),
+                        at: new Date()
+                    }
+                },
+                $inc: {
+                    version: 1
                 }
             },
-
-            $inc: {
-                version: 1
+            {
+                returnDocument: "after",
+                runValidators: true,
+                session
             }
-        },
-        {
-            returnDocument: "after",
-            runValidators: true
+        ).maxTimeMS(2500).lean();
+
+
+        if (!updatedSettings) {
+            return null;
         }
-    ).maxTimeMS(2500).lean();
+
+
+        // here i create the audit log with previous and updated values
+        await createAuditLog({
+            requestId: context.requestId,
+            actorId,
+            actorType: AUDIT_ACTOR_TYPES.ADMIN,
+
+            action: AUDIT_ACTION_FLAGS.FEATURE_UPDATED,
+            resource: AUDIT_RESOURCES_FLAGS.FEATURE_FLAG,
+            resourceId: feature,
+
+            before: {
+                enabled: previousSettings.features[feature],
+                version: previousSettings.version
+            },
+
+            after: {
+                enabled: updatedSettings.features[feature],
+                version: updatedSettings.version
+            },
+
+            reason: reason.trim(),
+            ipAddress: context.ipAddress,
+            userAgent: context.userAgent
+
+        }, session);
+
+        return updatedSettings;
+
+    }, {
+        readPreference: "primary",
+        readConcern: {
+            level: "snapshot"
+        },
+        writeConcern: {
+            w: "majority"
+        }
+    });
+
 
     if (!settings) {
         return null;
     }
 
+    // here invalidate your existing redis feature flags cache
     await cacheFeatureFlags(settings);
 
     return {

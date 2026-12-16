@@ -39,7 +39,7 @@ export function createPlatformSettingsController({ getActorId }) {
                     });
                 }
 
-                const settings = await updateFeatureFlag(req.body, actorId);
+                const settings = await updateFeatureFlag(req.body, actorId, req.context);
 
                 if (!settings) {
                     return res.status(409).json({
@@ -57,6 +57,7 @@ export function createPlatformSettingsController({ getActorId }) {
                 });
 
             } catch (error) {
+                console.log(error)
                 next(error);
             }
         },
