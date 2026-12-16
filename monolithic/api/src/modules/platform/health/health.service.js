@@ -11,7 +11,7 @@ const toMB = bytes => Number((bytes / 1024 / 1024).toFixed(2));
 const READINESS_DEPENDENCIES = Object.freeze(["mongodb", "redis"]);
 export const DEPENDENCIES = Object.freeze([...READINESS_DEPENDENCIES, "storage"]);
 
-export function createHealthService({ redisPing, cacheMs = 5000, timeoutMs = 2000 }) {
+export function createHealthService({ redisPing, cacheMs = 30000, timeoutMs = 2000 }) {
     const checks = {
         async mongodb() {
             if (mongoose.connection.readyState !== 1 || !mongoose.connection.db) {

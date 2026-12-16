@@ -10,6 +10,7 @@ import { refreshTokenController, logoutController, logoutAllController } from '.
 import { FEATURE_FLAGS } from '../../../platform/feature-flags/feature-flags.constants.js';
 import { featureGate } from '../../../platform/feature-flags/feature-gate.middleware.js';
 import { requireDependencies } from '../../../platform/health/dependency-gate.middleware.js';
+import { maintenanceGate } from '../../../platform/maintenance/maintenance.middleware.js';
 
 
 const router = express.Router();
@@ -17,7 +18,7 @@ const requireAccountDependencies = requireDependencies('mongodb', 'redis');
 
 
 router.use(authGuard);
-router.use('/register', requireAccountDependencies, authLimit('register', 30, 600), featureGate(FEATURE_FLAGS.REGISTRATION));
+router.use('/register', requireAccountDependencies, maintenanceGate("write"), authLimit('register', 30, 600), featureGate(FEATURE_FLAGS.REGISTRATION));
 
 // register for viewer
 router.post('/register/viewer-init', initRegisterValidator, initRegisterViewerController);
@@ -31,6 +32,7 @@ router.post('/register/verify', verifyRegisterViewerValidator, verifyRegisterCon
 router.post(
     '/login',
     requireAccountDependencies,
+    maintenanceGate('read'),
     authLimit('login', 40, 900),
     featureGate(FEATURE_FLAGS.LOGIN),
     loginValidator,
@@ -39,8 +41,8 @@ router.post(
 );
 router.route('/refresh/token')
     .head((_req, res) => res.sendStatus(405))
-    .get(requireAccountDependencies, authLimit('refresh', 60, 60), refreshTokenController)
-    .post(requireAccountDependencies, authLimit('refresh', 60, 60), refreshTokenController);
+    .get(requireAccountDependencies, maintenanceGate("read"), authLimit('refresh', 60, 60), refreshTokenController)
+    .post(requireAccountDependencies, maintenanceGate("read"), authLimit('refresh', 60, 60), refreshTokenController);
 
 router.post('/logout', requireDependencies('redis'), authLimit('logout', 30, 60), logoutController);
 router.post('/logout-all', requireAccountDependencies, authLimit('logout', 30, 60), verifyJwt, logoutAllController);
