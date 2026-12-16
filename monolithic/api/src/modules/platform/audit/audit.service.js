@@ -111,3 +111,82 @@ export async function createAuditLog(input, session = null) {
 
     return await Audit.create(auditData);
 }
+
+
+export async function getAuditLogs(query) {
+
+    const { actorId, action, resource, resourceId, requestId, startAt, endAt, limit, cursor } = query;
+
+    const filter = {};
+
+    // here i prepare the filters
+    if (actorId) filter.actorId = actorId;
+    if (action) filter.action = action;
+    if (resource) filter.resource = resource;
+    if (resourceId) filter.resourceId = resourceId;
+    if (requestId) filter.requestId = requestId;
+
+
+    // here i prepare the date range
+    if (startAt || endAt) {
+        filter.createdAt = {};
+
+        if (startAt) {
+            filter.createdAt.$gte = startAt;
+        }
+
+        if (endAt) {
+            filter.createdAt.$lt = endAt;
+        }
+    }
+
+
+    // here i apply cursor pagination
+    if (cursor) {
+        filter.$or = [
+            {
+                createdAt: {
+                    $lt: cursor.createdAt
+                }
+            },
+            {
+                createdAt: cursor.createdAt,
+                _id: {
+                    $lt: cursor.id
+                }
+            }
+        ];
+    }
+
+
+    const logs = await Audit.find(filter).sort({ createdAt: -1, _id: -1 }).limit(limit + 1).maxTimeMS(2500).lean();
+
+
+    // here i check if more audit logs are available
+    const hasMore = logs.length > limit;
+
+    if (hasMore) {
+        logs.pop();
+    }
+
+    const lastLog = logs[logs.length - 1];
+
+    const nextCursor = hasMore && lastLog ? `${lastLog.createdAt.toISOString()}|${lastLog._id.toString()}` : null;
+
+
+    return {
+        logs,
+        pagination: {
+            limit,
+            hasMore,
+            nextCursor
+        }
+    };
+}
+
+export async function getAuditLogById(id) {
+
+    return await Audit.findById(id)
+        .maxTimeMS(2500)
+        .lean();
+}

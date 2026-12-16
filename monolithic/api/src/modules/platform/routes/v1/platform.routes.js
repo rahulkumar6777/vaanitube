@@ -1,6 +1,9 @@
 import { Router } from "express";
 import { requireDependencies } from "../../health/dependency-gate.middleware.js";
 import { createPlatformSettingsController } from "../../settings/platform-settings.controller.js";
+import { getAuditLogsController, getAuditLogController } from "../../audit/audit.controller.js";
+import { getSecurityEventsController, getSecurityEventController } from "../../security-events/security-event.controller.js";
+
 
 export function createPlatformRouter({ mutationGuards = [], getActorId }) {
 
@@ -11,7 +14,19 @@ export function createPlatformRouter({ mutationGuards = [], getActorId }) {
 
     router.get("/features", requireMongo, controller.getFeatures);
     router.patch("/features", ...mutationGuards, requireMongo, controller.updateFeature);
+
+
     router.get('/maintenances', requireMongo, controller.getMaintenance);
     router.patch('/maintenances', ...mutationGuards, requireMongo, controller.updateMaintenance);
+
+    // audit logs routes
+    router.get("/audit", requireMongo, getAuditLogsController);
+    router.get("/audit/:id", requireMongo, getAuditLogController);
+
+
+    // security events routes
+    router.get("/security-events", requireMongo, getSecurityEventsController);
+    router.get("/security-events/:id", requireMongo, getSecurityEventController);
+    
     return router;
 }
