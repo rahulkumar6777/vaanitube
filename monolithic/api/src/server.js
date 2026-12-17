@@ -42,10 +42,11 @@ const startServer = async () => {
     };
 
     try {
-        discordChannel = createDiscordChannel({ webhookUrl: envs.DISCORD_WEBHOOK_URL, environment: envs.NODE_ENV });
+        const channelOptions = { environment: envs.NODE_ENV, adminUrl: envs.ADMIN_URI };
+        discordChannel = createDiscordChannel({ webhookUrl: envs.DISCORD_WEBHOOK_URL, ...channelOptions });
         const platformRuntime = createPlatformRuntime({
             discordChannel,
-            emailChannel: createEmailChannel({ transporter, from: envs.EMAIL_USER, environment: envs.NODE_ENV }),
+            emailChannel: createEmailChannel({ transporter, from: envs.EMAIL_USER, ...channelOptions }),
             getAdminRecipientIds,
             resolveEmailRecipient,
             healthAdapters: createHealthAdapters(envs.PLATFORM_MEMORY_LIMIT_BYTES),

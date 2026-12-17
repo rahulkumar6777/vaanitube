@@ -2,22 +2,14 @@ import {
     validateDiscordWebhookUrl
 } from "../../../config/notifications/discord.config.js";
 
-import {
-    NOTIFICATION_SEVERITY_FLAGS,
-    NOTIFICATION_SEVERITY_KEYS,
-    NOTIFICATION_TYPE_FLAGS
-} from "../notification.constants.js";
-
-
-const DISCORD_COLORS = Object.freeze({
-    [NOTIFICATION_SEVERITY_FLAGS.INFO]: 0x3498DB,
-    [NOTIFICATION_SEVERITY_FLAGS.WARNING]: 0xF39C12,
-    [NOTIFICATION_SEVERITY_FLAGS.CRITICAL]: 0xE74C3C,
-    RECOVERED: 0x2ECC71
-});
+import { NOTIFICATION_SEVERITY_KEYS } from "../notification.constants.js";
+import { getAlertsUrl, getAlertPresentation } from "../templates/platform-alert.template.js";
 
 const requestTimeout = 5000;
 
+function discordText(value) {
+    return value.replace(/([\\`*_~|>\[\]<])/g, "\\$1");
+}
 
 function parseRetryAfter(value) {
 
@@ -42,6 +34,7 @@ function parseRetryAfter(value) {
 export function createDiscordChannel({
     webhookUrl,
     environment = "development",
+    adminUrl,
     fetchImpl = globalThis.fetch
 }) {
 
@@ -49,11 +42,13 @@ export function createDiscordChannel({
 
     // here i wait for Discord message confirmation
     url.searchParams.set("wait", "true");
+    const alertsUrl = getAlertsUrl(adminUrl);
+    if (alertsUrl) url.searchParams.set("with_components", "true");
 
     let blockedUntil = 0;
 
 
-    async function send(payload, type = null) {
+    async function send(payload, type = null, alertId = null) {
 
         // here i validate the notification payload
         if (
@@ -101,49 +96,36 @@ export function createDiscordChannel({
         }
 
 
-        const recovered =
-            type === NOTIFICATION_TYPE_FLAGS.PLATFORM_ALERT_RECOVERED;
-
-        const color = recovered
-            ? DISCORD_COLORS.RECOVERED
-            : DISCORD_COLORS[payload.severity];
-
+        const { style, event, timeLabel, hint, id, title, message, stage } =
+            getAlertPresentation(payload, type, environment, alertId);
 
         // here i prepare the Discord message
+        const fields = [
+            { name: "Environment", value: discordText(stage), inline: true },
+            { name: timeLabel, value: `<t:${Math.floor(occurredAt.getTime() / 1000)}:R>`, inline: true }
+        ];
+        if (id) fields.push({ name: "Incident ID", value: "`" + id + "`" });
+
         const body = {
             username: "VaaniTube Monitor",
-
-            allowed_mentions: {
-                parse: []
-            },
-
+            allowed_mentions: { parse: [] },
             embeds: [{
-                title: payload.title,
-
-                description: payload.message,
-
-                color,
-
-                fields: [
-                    {
-                        name: "Severity",
-                        value: payload.severity.toUpperCase(),
-                        inline: true
-                    },
-                    {
-                        name: "Environment",
-                        value: environment,
-                        inline: true
-                    }
-                ],
-
-                footer: {
-                    text: "VaaniTube Platform Monitoring"
-                },
-
+                author: { name: style.icon + "  " + style.label + "   ·   " + event },
+                title: discordText(title).slice(0, 256),
+                description: discordText(message) + (hint ? "\n\n" + hint : ""),
+                color: parseInt(style.accent.slice(1), 16),
+                fields,
+                footer: { text: "VaaniTube  ·  Platform monitoring" },
                 timestamp: occurredAt.toISOString()
             }]
         };
+
+        if (alertsUrl) {
+            body.components = [{
+                type: 1,
+                components: [{ type: 2, style: 5, label: "Open alerts", url: alertsUrl }]
+            }];
+        }
 
 
         try {

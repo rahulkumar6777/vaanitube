@@ -270,7 +270,8 @@ export function createNotificationService({
 
             return await discordChannel.send(
                 delivery.payload,
-                delivery.type
+                delivery.type,
+                delivery.alertId
             );
         }
 
@@ -301,7 +302,9 @@ export function createNotificationService({
 
             return await emailChannel.send(
                 delivery.payload,
-                email
+                email,
+                delivery.type,
+                delivery.alertId
             );
         }
 

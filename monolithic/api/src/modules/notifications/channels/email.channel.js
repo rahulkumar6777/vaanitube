@@ -1,11 +1,14 @@
 import {
     NOTIFICATION_SEVERITY_KEYS
 } from "../notification.constants.js";
+import { getAlertsUrl, getAlertPresentation } from "../templates/platform-alert.template.js";
+import { renderAlertEmail } from "../templates/alert-email.template.js";
 
 
 export function createEmailChannel({
     transporter,
     from,
+    adminUrl,
     environment = "development"
 }) {
 
@@ -22,7 +25,9 @@ export function createEmailChannel({
     }
 
 
-    async function send(payload, recipientEmail) {
+    const alertsUrl = getAlertsUrl(adminUrl);
+
+    async function send(payload, recipientEmail, type = null, alertId = null) {
 
         // here i validate the individual recipient
         if (
@@ -78,23 +83,8 @@ export function createEmailChannel({
         }
 
 
-        const subject =
-            `[VaaniTube][${payload.severity.toUpperCase()}] ${payload.title}`;
-
-
-        const text = `
-${payload.title}
-
-${payload.message}
-
-Severity: ${payload.severity.toUpperCase()}
-Environment: ${environment}
-Occurred At: ${occurredAt.toISOString()}
-
-Please review the VaaniTube Admin Console if necessary.
-
-VaaniTube Monitoring System
-        `.trim();
+        const view = getAlertPresentation(payload, type, environment, alertId);
+        const { subject, text, html } = renderAlertEmail(view, occurredAt, alertsUrl);
 
 
         try {
@@ -110,6 +100,7 @@ VaaniTube Monitoring System
                 subject,
 
                 text,
+                html,
 
                 disableFileAccess: true,
                 disableUrlAccess: true
