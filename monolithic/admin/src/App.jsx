@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { getHealth, getPlatform, getSettings, refreshSession, signOut } from './api'
+import { getHealth, getMonitoring, getPlatform, getSettings, refreshSession, signOut } from './api'
+import { createPlatformAlertPolling } from './platform-alert-polling'
+import Alerts from './Alerts'
 import { Brand, Icon } from './Icon'
 import SignIn from './SignIn'
 import Health from './Health'
@@ -12,6 +14,7 @@ import './App.css'
 const pages = {
   overview: ['Overview', 'overview'],
   health: ['System health', 'pulse'],
+  alerts: ['Alerts', 'bell'],
   features: ['Feature flags', 'flags'],
   maintenance: ['Maintenance', 'calendar'],
   legal: ['Legal documents', 'legal'],
@@ -34,7 +37,10 @@ function Workspace({ session, onSession, onHelp, onExit }) {
   const [records, setRecords] = useState(null)
   const [detail, setDetail] = useState(null)
   const isActivity = page === 'audit' || page === 'security-events'
-  const resource = page === 'legal' ? 'legal/' + (view.type || 'terms') : isActivity ? page : null
+  const monitoring = page === 'alerts'
+  const resource = monitoring ? view.tab || 'alerts' : page === 'legal' ? 'legal/' + (view.type || 'terms') : isActivity ? page : null
+  const [summary, setSummary] = useState(null)
+  const poller = useRef(null)
   const [change, setChange] = useState(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(true)
@@ -53,10 +59,12 @@ function Workspace({ session, onSession, onHelp, onExit }) {
     try {
       const recordId = selectedId.current
       const cursor = view.cursors?.at(-1)
-      const requests = resource
-        ? [recordId ? getPlatform(session.token, resource + '/' + recordId)
-          : getPlatform(session.token, resource, { ...view.filters, ...(cursor && { cursor }) })]
-        : [getHealth(session.token), getSettings(session.token)]
+      const query = { ...view.filters, ...(cursor && { cursor }) }
+      let requests
+      if (monitoring) requests = [getMonitoring(session.token, resource, recordId, query)]
+      else if (resource) requests = [recordId ? getPlatform(session.token, resource + '/' + recordId)
+        : getPlatform(session.token, resource, query)]
+      else requests = [getHealth(session.token), getSettings(session.token)]
       const results = await Promise.allSettled(requests)
       if (latest.current !== id) return
       const failures = results.filter(result => result.status === 'rejected').map(result => result.reason)
@@ -81,7 +89,45 @@ function Workspace({ session, onSession, onHelp, onExit }) {
     } finally {
       if (id === latest.current) setBusy(false)
     }
-  }, [session, onSession, onExit, resource, view])
+  }, [session, onSession, onExit, resource, view, monitoring])
+
+  useEffect(() => {
+    if (leaving) return
+    let active = true
+    let retryTimer
+    const polling = createPlatformAlertPolling({
+      request: signal => getPlatform(session.token, 'alerts/summary', {}, signal),
+      onUpdate: setSummary,
+      async onError(error) {
+        setSummary({ unavailable: true })
+        if (error.status === 403) return onExit('Administrator access required.')
+        if (error.status !== 401) return
+        try {
+          const next = await refreshSession()
+          if (active) onSession(next)
+        } catch (err) {
+          if (!active) return
+          if (err.status === 401 || err.status === 403) onExit('Your session ended. Please sign in again.')
+          else {
+            setError(err.message)
+            retryTimer = setTimeout(polling.start, 30000)
+          }
+        }
+      },
+    })
+    poller.current = polling
+    polling.start()
+    return () => {
+      active = false
+      clearTimeout(retryTimer)
+      polling.stop()
+    }
+  }, [session, onSession, onExit, leaving])
+
+  function refresh() {
+    if (monitoring) poller.current?.refresh()
+    load()
+  }
 
   function selectRecord(id) {
     selectedId.current = id
@@ -135,6 +181,17 @@ function Workspace({ session, onSession, onHelp, onExit }) {
     }
   }, [load, title, cancelPending, resource])
 
+  // Keep the first page current without interrupting a dialog or changing older pages.
+  useEffect(() => {
+    if (!monitoring || busy || detail || view.cursors?.length || leaving || error) return
+    const pending = view.testId && records?.deliveries?.some(item =>
+      item.notificationId === view.testId && ['pending', 'sending'].includes(item.status))
+    const timer = setTimeout(() => {
+      if (!document.hidden) load()
+    }, pending ? 5000 : 30000)
+    return () => clearTimeout(timer)
+  }, [monitoring, busy, detail, view, records, load, leaving, error])
+
   useEffect(() => {
     if (!success) return
     const timeout = setTimeout(() => setSuccess(''), 4500)
@@ -164,6 +221,7 @@ function Workspace({ session, onSession, onHelp, onExit }) {
     load()
   }
 
+  const bellTitle = summary?.unavailable ? 'Alert count unavailable' : summary ? summary.active + ' active alerts' : 'Checking alerts'
   return (
     <div className="workspace" onKeyDown={event => {
       if (event.key === 'Escape') setOpen(false)
@@ -172,6 +230,12 @@ function Workspace({ session, onSession, onHelp, onExit }) {
         <button className="icon-button hamburger" aria-label="Open menu" onClick={() => setOpen(true)}><Icon name="menu" /></button>
         <a className="home" href="#overview"><Brand /><span>Admin console</span></a>
         <div className="row top-actions">
+          <a className="icon-button bell" href="#alerts" aria-label={bellTitle} title={bellTitle}
+            onClick={() => { if (monitoring && resource !== 'alerts') browse({}) }}>
+            <Icon name="bell" size={22} />
+            {summary?.unavailable ? <b className="gray">?</b> : summary?.active > 0 &&
+              <b className="red">{summary.active > 99 ? '99+' : summary.active}</b>}
+          </a>
           <button className="icon-button" onClick={onHelp} aria-label="Help"><Icon name="help" size={22} /></button>
           <button className="profile" aria-label="Admin account" onClick={() => setAccount(true)}>
             <Icon name="shield" size={22} />
@@ -194,20 +258,26 @@ function Workspace({ session, onSession, onHelp, onExit }) {
             <h1>{title}</h1>
             <div className="row">
               {!resource && health && <small>Updated {new Date(health.metrics.timestamp).toLocaleTimeString()}</small>}
-              <button className="secondary" disabled={busy} onClick={load} aria-label="Refresh data">
+              <button className="secondary" disabled={busy} onClick={refresh} aria-label="Refresh data">
                 <Icon name="refresh" className={busy ? 'spin' : ''} size={17} /><span>Refresh</span>
               </button>
             </div>
           </div>
           {error && <div className="notice warning row" role="alert"><Icon name="error" />
             <span className="expand">{error}</span>
-            <button className="link" onClick={load} disabled={busy}>Retry</button></div>}
+            <button className="link" onClick={refresh} disabled={busy}>Retry</button></div>}
+          {monitoring && <Alerts view={view} browse={browse} data={records} detail={detail} selectRecord={selectRecord}
+            summary={summary} busy={busy} session={session} onSession={onSession} onSaved={(message, next) => {
+              setSuccess(message)
+              poller.current?.refresh()
+              browse(next || { ...view })
+            }} />}
           {!resource && !health && !settings && busy && <p role="status" className="loading">Loading platform data…</p>}
           {page === 'legal' && <Legal view={view} browse={browse} data={records} detail={detail} selectRecord={selectRecord} busy={busy}
             session={session} onSession={onSession} onSaved={message => { setSuccess(message); browse({ type: view.type }) }} />}
           {isActivity && <Activity key={page} page={page} view={view} browse={browse} data={records} detail={detail} selectRecord={selectRecord} busy={busy} />}
           {resource && !records && busy && <p role="status" className="loading">Loading {title.toLowerCase()}…</p>}
-          {resource && records && <Pagination view={view} browse={browse} pagination={records.pagination} busy={busy} />}
+          {resource && records?.pagination && <Pagination view={view} browse={browse} pagination={records.pagination} busy={busy} />}
           {(page === 'overview' || page === 'health') && <Health health={health} detail={page === 'health'} />}
           {settings && page === 'overview' && <Shortcuts settings={settings} />}
           {settings && page === 'features' && <Features flags={settings.flags} onEdit={setChange} />}

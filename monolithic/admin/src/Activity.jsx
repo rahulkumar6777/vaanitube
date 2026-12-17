@@ -1,12 +1,15 @@
-import { useState } from 'react'
-import { Dialog } from './Controls'
+import { Dialog, FilterForm, Select } from './Controls'
 import { Icon } from './Icon'
 
 const actions = {
   feature_update: 'Feature updated', maintenance_update: 'Maintenance updated',
   legal_publish: 'Document published', legal_restore: 'Document restored',
+  alert_acknowledged: 'Alert acknowledged', alert_resolved: 'Alert resolved', notification_test_requested: 'Notification test requested',
 }
-const resources = { feature_flag: 'Feature flag', maintenance: 'Maintenance', legal_document: 'Legal document' }
+const resources = {
+  feature_flag: 'Feature flag', maintenance: 'Maintenance', legal_document: 'Legal document',
+  platform_alert: 'Platform alert', notification: 'Notification',
+}
 const events = {
   login_success: 'Sign-in succeeded', login_failed: 'Sign-in failed', logout: 'Signed out', logout_all: 'All sessions signed out',
   invalid_token: 'Invalid token', token_expired: 'Token expired', token_refreshed: 'Token refreshed',
@@ -24,76 +27,29 @@ function label(key) {
   return (text.charAt(0).toUpperCase() + text.slice(1)).replace(/ Id$/, ' ID')
 }
 
-function Select({ name, title, choices }) {
-  return (
-    <label>{title}
-      <select name={name}>
-        <option value="">All {title.toLowerCase()}</option>
-        {Object.entries(choices).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
-      </select>
-    </label>
-  )
-}
-
 function Filters({ security, browse, busy }) {
-  const [advanced, setAdvanced] = useState(false)
-  const [error, setError] = useState('')
-  function submit(e) {
-    e.preventDefault()
-    const filters = {}
-    for (const [name, value] of new FormData(e.currentTarget)) {
-      if (value.trim()) filters[name] = value.trim()
-    }
-    if (filters.startAt && filters.endAt && filters.startAt > filters.endAt) {
-      return setError('Choose an end date on or after the start date.')
-    }
-    if (filters.startAt) filters.startAt = new Date(filters.startAt + 'T00:00:00').toISOString()
-    if (filters.endAt) {
-      const end = new Date(filters.endAt + 'T00:00:00')
-      end.setDate(end.getDate() + 1)
-      filters.endAt = end.toISOString()
-    }
-    setError('')
-    browse({ filters })
-  }
+  const extra = <>
+    <label>{security ? 'User ID' : 'Actor ID'}<input name={security ? 'userId' : 'actorId'} maxLength={128} placeholder="Exact ID" /></label>
+    {!security && <label>Resource ID<input name="resourceId" maxLength={128} placeholder="e.g. terms" /></label>}
+    <label>Request ID<input name="requestId" maxLength={128} placeholder="Exact ID" /></label>
+  </>
   return (
-    <form className="card activity-filters" onSubmit={submit} onReset={() => {
-      setError('')
-      setAdvanced(false)
-      browse({})
-    }}>
-      <div className="filter-fields">
-        {security ? <>
-          <Select name="event" title="Events" choices={events} />
-          <Select name="severity" title="Severities" choices={severity} />
-          <Select name="scope" title="Scopes" choices={scopes} />
-        </> : <>
-          <Select name="action" title="Actions" choices={actions} />
-          <Select name="resource" title="Resources" choices={resources} />
-        </>}
-        <button type="button" className="secondary" aria-expanded={advanced} onClick={() => setAdvanced(!advanced)}>
-          <Icon name="filter" size={17} />{advanced ? 'Fewer filters' : 'More filters'}
-        </button>
-      </div>
-      <div className="filter-fields" hidden={!advanced}>
-        <label>From<input type="date" name="startAt" /></label>
-        <label>Through<input type="date" name="endAt" /></label>
-        <label>{security ? 'User ID' : 'Actor ID'}<input name={security ? 'userId' : 'actorId'} maxLength={128} placeholder="Exact ID" /></label>
-        {!security && <label>Resource ID<input name="resourceId" maxLength={128} placeholder="e.g. terms" /></label>}
-        <label>Request ID<input name="requestId" maxLength={128} placeholder="Exact ID" /></label>
-      </div>
-      {error && <p className="notice warning" role="alert">{error}</p>}
-      <div className="row filter-actions">
-        <small>Newest first · Local time</small>
-        <button className="link" type="reset">Reset</button>
-        <button className="primary" disabled={busy}>Apply filters</button>
-      </div>
-    </form>
+    <FilterForm extra={extra} busy={busy} onApply={filters => browse({ filters })}>
+      {security ? <>
+        <Select name="event" title="Events" choices={events} />
+        <Select name="severity" title="Severities" choices={severity} />
+        <Select name="scope" title="Scopes" choices={scopes} />
+      </> : <>
+        <Select name="action" title="Actions" choices={actions} />
+        <Select name="resource" title="Resources" choices={resources} />
+      </>}
+    </FilterForm>
   )
 }
 
 function display(value, key) {
   if (value === null || value === undefined || value === '') return '—'
+  if (key === 'queued') return value ? 'Yes' : 'No'
   if (typeof value === 'boolean') return value ? 'Enabled' : 'Disabled'
   if (key.endsWith('At')) return new Date(value).toLocaleString()
   return String(value)
@@ -155,7 +111,7 @@ export default function Activity({ page, view, browse, data, detail, selectRecor
           <p>{filtered ? 'Try a different date range or reset your filters.' : 'New records will appear here.'}</p>
         </div>}
         {rows.map(item => {
-          const icon = security ? 'shield' : item.resource === 'legal_document' ? 'legal' : item.resource === 'maintenance' ? 'calendar' : 'flags'
+          const icon = security ? 'shield' : ({ legal_document: 'legal', maintenance: 'calendar', feature_flag: 'flags' }[item.resource] || 'bell')
           const color = security ? colors[item.severity] : icon === 'flags' ? 'purple' : 'blue'
           return (
             <button className="record row" key={item._id} disabled={busy} onClick={() => selectRecord(item._id)}>
@@ -164,7 +120,8 @@ export default function Activity({ page, view, browse, data, detail, selectRecor
                 <b>{security ? events[item.event] || label(item.event) : actions[item.action] || label(item.action)}</b>
                 <small>{security ? (scopes[item.scope] || 'Unknown scope') + ' · ' + (item.ipAddress || 'Unknown IP') : item.reason}</small>
               </span>
-              <span className={'pill ' + (security ? color : 'gray')}>{security ? severity[item.severity] : label(item.resourceId)}</span>
+              <span className={'pill ' + (security ? color : 'gray')}>{security ? severity[item.severity] :
+                ['notification', 'platform_alert'].includes(item.resource) ? resources[item.resource] : label(item.resourceId)}</span>
               <time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleString()}</time>
               <Icon name="next" size={17} />
             </button>

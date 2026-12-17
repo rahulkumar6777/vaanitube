@@ -2,7 +2,7 @@ const apiUrl = (import.meta.env.VITE_API_BASE_URL || (import.meta.env.DEV ? 'htt
 const baseUrl = apiUrl + '/v1/admin'
 export const legalUrl = apiUrl + '/v1/legal'
 
-async function request(path, method, token, body) {
+async function request(path, method, token, body, signal) {
   const headers = {}
   if (token) headers.Authorization = 'Bearer ' + token
   if (method !== 'GET') headers['X-CSRF-Protection'] = '1'
@@ -13,7 +13,7 @@ async function request(path, method, token, body) {
     response = await fetch(baseUrl + path, {
       method, headers, credentials: 'include', cache: 'no-store',
       body: body ? JSON.stringify(body) : undefined,
-      signal: AbortSignal.timeout(12000),
+      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(12000)]) : AbortSignal.timeout(12000),
     })
   } catch {
     throw new Error('Cannot reach the admin API. Check your connection and try again.')
@@ -66,11 +66,29 @@ export async function getSettings(token) {
 export const saveSetting = (token, type, body) =>
   request('/platform/' + type, 'PATCH', token, body).then(result => result.data)
 
-export async function getPlatform(token, path, query = {}) {
+export async function getPlatform(token, path, query = {}, signal) {
   const params = new URLSearchParams(query).toString()
-  const result = await request('/platform/' + path + (params ? '?' + params : ''), 'GET', token)
+  const result = await request('/platform/' + path + (params ? '?' + params : ''), 'GET', token, null, signal)
   return result.data
 }
 
 export const restoreLegal = (token, type, id, body) =>
   request('/platform/legal/' + type + '/' + id + '/restore', 'POST', token, body).then(result => result.data)
+
+export const testChannel = (token, channel, reason) =>
+  request('/platform/notification-channels/test', 'POST', token, { channel, reason }).then(result => result.data)
+
+export async function getMonitoring(token, resource, id, query) {
+  if (resource === 'notification-channels') {
+    const [status, workers] = await Promise.all([getPlatform(token, resource), getPlatform(token, 'workers')])
+    return { ...status, workers }
+  }
+  if (id) {
+    const [alert, history] = await Promise.all([
+      getPlatform(token, 'alerts/' + id),
+      getPlatform(token, 'notification-deliveries', { alertId: id, limit: 5 }),
+    ])
+    return { ...alert, deliveries: history.deliveries }
+  }
+  return getPlatform(token, resource, query)
+}

@@ -1,4 +1,6 @@
 const paths = {
+  bell: 'M5 10a7 7 0 0 1 14 0v3l2 4H3l2-4zM10 20a2.5 2.5 0 0 0 4 0M12 2v1',
+  discord: 'M7 5l3-1 1 2h2l1-2 3 1c2 2 4 7 4 12l-5 3-2-3h-4l-2 3-5-3C3 12 5 7 7 5zM9 11v2m6-2v2',
   legal: 'M5 3h10l4 4v14H5zM14 3v5h5M9 12h6m-6 4h6',
   audit: 'M3 4v5h5M3 9a9 9 0 1 1 1 8M12 7v5l3 2',
   edit: 'M14 5l5 5M4 20l5-1L21 7l-4-4L5 15z',
