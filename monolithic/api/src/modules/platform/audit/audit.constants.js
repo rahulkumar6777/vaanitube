@@ -2,13 +2,18 @@ export const AUDIT_ACTION_FLAGS = Object.freeze({
     FEATURE_UPDATED: "feature_update",
     MAINTENANCE_UPDATED: "maintenance_update",
     LEGAL_PUBLISHED: "legal_publish",
-    LEGAL_RESTORED: "legal_restore"
+    LEGAL_RESTORED: "legal_restore",
+    ALERT_ACKNOWLEDGED: "alert_acknowledged",
+    ALERT_RESOLVED: "alert_resolved",
+    NOTIFICATION_TEST_REQUESTED: "notification_test_requested"
 });
 
 export const AUDIT_RESOURCES_FLAGS = Object.freeze({
     FEATURE_FLAG: "feature_flag",
     MAINTENANCE: "maintenance",
-    LEGAL_DOCUMENT: "legal_document"
+    LEGAL_DOCUMENT: "legal_document",
+    PLATFORM_ALERT: "platform_alert",
+    NOTIFICATION: "notification"
 });
 
 export const AUDIT_ACTOR_TYPES = Object.freeze({

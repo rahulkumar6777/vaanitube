@@ -16,6 +16,12 @@ const metrics = {
     maximumDurationMs: 0
 };
 
+const publicApi = { requests: 0, serverErrors: 0, totalDurationMs: 0 };
+
+export function getPublicApiMetrics() {
+    return { ...publicApi };
+}
+
 const requestsByType = {
     publicApi: 0,
     admin: 0,
@@ -31,7 +37,7 @@ export function startRequest(type = "other") {
     return performance.now();
 }
 
-export function finishRequest(startedAt, statusCode, aborted = false) {
+export function finishRequest(startedAt, statusCode, aborted = false, type = "other") {
     const duration = performance.now() - startedAt;
 
     metrics.activeRequests--;
@@ -39,6 +45,12 @@ export function finishRequest(startedAt, statusCode, aborted = false) {
     if (aborted) {
         metrics.abortedRequests++;
         return;
+    }
+
+    if (type === "publicApi") {
+        publicApi.requests++;
+        publicApi.totalDurationMs += duration;
+        if (statusCode >= 500) publicApi.serverErrors++;
     }
 
     metrics.completedRequests++;

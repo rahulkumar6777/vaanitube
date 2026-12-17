@@ -8,5 +8,9 @@ export const transporter = nodemailer.createTransport({
     auth: {
         user: `${envs.EMAIL_USER}`,
         pass: `${envs.EMAIL_PASS}`
-    }
+    },
+    connectionTimeout: 10000,
+    greetingTimeout: 10000,
+    socketTimeout: 15000,
+    dnsTimeout: 5000
 });

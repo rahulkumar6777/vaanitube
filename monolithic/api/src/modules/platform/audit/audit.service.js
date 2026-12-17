@@ -2,9 +2,32 @@ import { AUDIT_ACTION_FLAGS, AUDIT_ACTOR_KEYS, AUDIT_ACTOR_TYPES, AUDIT_RESOURCE
 import { Audit } from "./audit.model.js";
 
 const legalActions = [AUDIT_ACTION_FLAGS.LEGAL_PUBLISHED, AUDIT_ACTION_FLAGS.LEGAL_RESTORED];
+const alertActions = [AUDIT_ACTION_FLAGS.ALERT_ACKNOWLEDGED, AUDIT_ACTION_FLAGS.ALERT_RESOLVED];
 
 // here i prepare the snapshot based on the audit action
 function createAuditSnapshot(action, data) {
+
+    if (alertActions.includes(action)) {
+        if (!["open", "acknowledged", "resolved"].includes(data?.status)) {
+            throw new Error("Invalid alert snapshot");
+        }
+        for (const date of [data.acknowledgedAt, data.resolvedAt]) {
+            if (date !== null && (!(date instanceof Date) || Number.isNaN(date.getTime()))) {
+                throw new Error("Invalid alert snapshot date");
+            }
+        }
+        const { status, acknowledgedBy, acknowledgedAt, resolvedBy, resolvedByType, resolvedAt, resolutionReason } = data;
+        return { status, acknowledgedBy, acknowledgedAt, resolvedBy, resolvedByType, resolvedAt, resolutionReason };
+    }
+
+    if (action === AUDIT_ACTION_FLAGS.NOTIFICATION_TEST_REQUESTED) {
+        if (data?.queued === false) return { queued: false };
+        if (data?.queued !== true || !["discord", "email"].includes(data.channel) ||
+            !/^test:[a-f0-9]{64}$/.test(data.notificationId)) {
+            throw new Error("Invalid notification snapshot");
+        }
+        return { queued: true, channel: data.channel, notificationId: data.notificationId };
+    }
 
     if (legalActions.includes(action)) {
         // Full text stays in the immutable legal version.
@@ -92,7 +115,10 @@ export async function createAuditLog(input, session = null) {
     // here i check the action belongs to the correct resource
     if ((action === AUDIT_ACTION_FLAGS.FEATURE_UPDATED && resource !== AUDIT_RESOURCES_FLAGS.FEATURE_FLAG) ||
         (action === AUDIT_ACTION_FLAGS.MAINTENANCE_UPDATED && resource !== AUDIT_RESOURCES_FLAGS.MAINTENANCE) ||
-        (legalActions.includes(action) && resource !== AUDIT_RESOURCES_FLAGS.LEGAL_DOCUMENT)) {
+        (legalActions.includes(action) && resource !== AUDIT_RESOURCES_FLAGS.LEGAL_DOCUMENT) ||
+        (alertActions.includes(action) && resource !== AUDIT_RESOURCES_FLAGS.PLATFORM_ALERT) ||
+        (action === AUDIT_ACTION_FLAGS.NOTIFICATION_TEST_REQUESTED &&
+            (resource !== AUDIT_RESOURCES_FLAGS.NOTIFICATION || after?.notificationId !== resourceId))) {
         throw new Error("Invalid audit resource");
     }
 

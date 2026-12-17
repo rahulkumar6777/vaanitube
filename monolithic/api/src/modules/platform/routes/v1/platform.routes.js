@@ -4,6 +4,7 @@ import { createPlatformSettingsController } from "../../settings/platform-settin
 import { getAuditLogsController, getAuditLogController } from "../../audit/audit.controller.js";
 import { getSecurityEventsController, getSecurityEventController } from "../../security-events/security-event.controller.js";
 import { getAdminLegalController, updateLegalController } from "../../legal/controllers/admin-legal.controller.js";
+import { registerPlatformMonitoringRoutes } from "./platform-monitoring.routes.js";
 
 
 export function createPlatformRouter({ mutationGuards = [], getActorId }) {
@@ -34,6 +35,8 @@ export function createPlatformRouter({ mutationGuards = [], getActorId }) {
     // security events routes
     router.get("/security-events", requireMongo, getSecurityEventsController);
     router.get("/security-events/:id", requireMongo, getSecurityEventController);
+
+    registerPlatformMonitoringRoutes(router, { getActorId, mutationGuards, requireMongo });
     
     return router;
 }

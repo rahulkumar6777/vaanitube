@@ -194,6 +194,7 @@ export function createHealthService({ redisPing, cacheMs = 30000, timeoutMs = 20
     }
 
     return {
+        checkDependency,
         checkDependencies,
         markUnavailable,
         startMonitoring,

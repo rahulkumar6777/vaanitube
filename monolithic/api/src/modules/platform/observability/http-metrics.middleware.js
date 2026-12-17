@@ -13,7 +13,8 @@ function getRequestType(req) {
 }
 
 export function httpMetrics(req, res, next) {
-    const startedAt = startRequest(getRequestType(req));
+    const type = getRequestType(req);
+    const startedAt = startRequest(type);
     let recorded = false;
 
     const record = aborted => {
@@ -24,7 +25,8 @@ export function httpMetrics(req, res, next) {
         finishRequest(
             startedAt,
             res.statusCode,
-            aborted
+            aborted,
+            type
         );
     };
 
