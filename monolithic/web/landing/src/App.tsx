@@ -1,4 +1,5 @@
-import { Routes, Route } from "react-router-dom";
+import { useEffect } from "react";
+import { Routes, Route, useLocation } from "react-router-dom";
 import { Navbar } from "@/components/site/Navbar";
 import { Footer } from "@/components/site/Footer";
 import Home from "@/pages/Home";
@@ -11,10 +12,19 @@ import TeamPage from "@/pages/team";
 import NotFound from "@/pages/NotFound";
 
 function App() {
+  const { pathname } = useLocation();
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    const title = document.querySelector("h1")?.innerText.replace(/\s+/g, " ");
+    document.title = title ? title + " | VaaniTube" : "VaaniTube";
+  }, [pathname]);
+
   return (
     <div className="flex min-h-screen flex-col">
+      <a className="skip-link" href="#main">Skip to content</a>
       <Navbar />
-      <main className="flex-1">
+      <main id="main" className="flex-1">
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/teachers" element={<TeachersPage />} />

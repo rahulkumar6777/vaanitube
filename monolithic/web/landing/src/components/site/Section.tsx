@@ -1,4 +1,7 @@
 import type { ReactNode } from "react";
+import { Link } from "react-router-dom";
+import { ArrowRight } from "lucide-react";
+import { cn } from "@/lib/utils";
 
 export function Section({
   children,
@@ -10,8 +13,8 @@ export function Section({
   id?: string;
 }) {
   return (
-    <section id={id} className={`py-20 sm:py-24 ${className}`}>
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">{children}</div>
+    <section id={id} className={cn("py-14 lg:py-20", className)}>
+      <div className="wrap">{children}</div>
     </section>
   );
 }
@@ -27,20 +30,11 @@ export function SectionHeading({
   description?: string;
   align?: "center" | "left";
 }) {
-  const a = align === "center" ? "text-center mx-auto" : "text-left";
   return (
-    <div className={`max-w-2xl ${a}`}>
-      {eyebrow ? (
-        <span className="inline-flex items-center rounded-full border border-primary/20 bg-primary/5 px-3 py-1 text-xs font-medium tracking-wide text-primary uppercase">
-          {eyebrow}
-        </span>
-      ) : null}
-      <h2 className="mt-4 text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
-        {title}
-      </h2>
-      {description ? (
-        <p className="mt-4 text-base text-muted-foreground sm:text-lg">{description}</p>
-      ) : null}
+    <div className={cn("max-w-2xl", align === "center" && "mx-auto text-center")}>
+      {eyebrow && <p className="eyebrow mb-3">{eyebrow}</p>}
+      <h2 className="section-title">{title}</h2>
+      {description && <p className="mt-4 leading-7 text-muted-foreground">{description}</p>}
     </div>
   );
 }
@@ -57,30 +51,14 @@ export function CtaBanner({
   secondary?: { label: string; to: string };
 }) {
   return (
-    <div className="relative overflow-hidden rounded-3xl bg-[image:var(--gradient-hero)] px-6 py-14 text-center shadow-[var(--shadow-elegant)] sm:px-12 sm:py-20">
-      <div className="pointer-events-none absolute -top-24 -right-24 h-72 w-72 rounded-full bg-white/10 blur-3xl" />
-      <div className="pointer-events-none absolute -bottom-24 -left-24 h-72 w-72 rounded-full bg-white/10 blur-3xl" />
-      <h3 className="relative text-3xl font-semibold tracking-tight text-primary-foreground sm:text-4xl">
-        {title}
-      </h3>
-      <p className="relative mx-auto mt-4 max-w-2xl text-base text-primary-foreground/85 sm:text-lg">
-        {description}
-      </p>
-      <div className="relative mt-8 flex flex-wrap justify-center gap-3">
-        <a
-          href={primary.to}
-          className="inline-flex items-center rounded-lg bg-accent-amber px-5 py-3 text-sm font-semibold text-accent-amber-foreground shadow-sm transition-all hover:brightness-105 hover:-translate-y-0.5"
-        >
-          {primary.label}
-        </a>
-        {secondary ? (
-          <a
-            href={secondary.to}
-            className="inline-flex items-center rounded-lg border border-white/30 bg-white/10 px-5 py-3 text-sm font-semibold text-primary-foreground backdrop-blur hover:bg-white/20"
-          >
-            {secondary.label}
-          </a>
-        ) : null}
+    <div className="flex flex-col gap-7 rounded-3xl bg-foreground px-6 py-9 text-white sm:p-12 lg:flex-row lg:items-center lg:justify-between">
+      <div className="max-w-xl">
+        <h2 className="section-title">{title}</h2>
+        <p className="mt-3 leading-7 text-slate-200">{description}</p>
+      </div>
+      <div className="flex flex-wrap items-center gap-5">
+        <Link className="btn btn-amber" to={primary.to}>{primary.label} <ArrowRight size={18} /></Link>
+        {secondary && <Link to={secondary.to} className="font-semibold hover:underline">{secondary.label}</Link>}
       </div>
     </div>
   );
