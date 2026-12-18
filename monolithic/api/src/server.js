@@ -66,7 +66,7 @@ const startServer = async () => {
         await platformRuntime.initialize();
         const stopMonitoring = healthService.startMonitoring(getRedis());
 
-        const server = app.listen(envs.PORT, 'localhost', () => {
+        const server = app.listen(envs.PORT, "0.0.0.0", () => {
             if (envs.PLATFORM_WORKER_ENABLED) platformRuntime.start();
             console.log(
                 `[SERVER] Running at http://localhost:${envs.PORT}`
