@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, Navigate, useNavigate } from "react-router-dom";
+import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { CheckCircle2, FileImage, KeyRound, Mail, ShieldCheck, UserRound } from "lucide-react";
 import { authApi } from "../lib/api.js";
 import { useAuth } from "../context/AuthContext";
@@ -35,7 +35,8 @@ function TextField({ label, name, onChange, placeholder, required = true, type =
 export function SignupPage() {
   const { isAuthenticated } = useAuth();
   const navigate = useNavigate();
-  const [role, setRole] = useState("viewer");
+  const [searchParams] = useSearchParams();
+  const [role, setRole] = useState(() => searchParams.get("role") === "creator" ? "creator" : "viewer");
   const [step, setStep] = useState("details");
   const [form, setForm] = useState(initialForm);
   const [otp, setOtp] = useState("");
